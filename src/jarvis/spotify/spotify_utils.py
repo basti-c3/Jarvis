@@ -41,7 +41,7 @@ def extract_artist_from_search_string(search_str: str, split_words: list[str]):
     # Find the rightmost occurrence of any split word
     last_pos = -1
     latest_split_word = None
-    for word in split_words:
+    for word in white_spaced_split_words:  # With spaces, as "baby" or "toby" are no split words
         pos = search_str.rfind(word)
         if pos > last_pos:
             last_pos = pos
@@ -68,4 +68,5 @@ def print_warning_response_json_if_possible(response: Response):
 
 def raise_spotify_response_error(error_response: Response):
     Warn(f"Spotify: Failed to play , status: {error_response.status_code} {error_response.reason}")
+    print_warning_response_json_if_possible(error_response)
     jarvis.say("Sorry, Sir. I encountered a problem executing the requested command to the Spotify API. The response was not as expected.")

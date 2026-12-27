@@ -1,5 +1,4 @@
-import zmq
-
+from jarvis.exceptions import TtsServiceError
 from jarvis.utils import send_tts_service
 from shared.utils import Warn
 
@@ -24,11 +23,11 @@ class Jarvis:
         return self._wake_word
 
     def say(self, text: str):
+        """Speak the text. Never raises for a failing speech service, as a command must not fail because of it."""
         try:
             send_tts_service(text)
-        except zmq.error.Again:  # timeout exception
-            # Log a specific error message
-            Warn("ERROR in TTS: Speech to text service did not respond within timeout!")
+        except TtsServiceError as error:
+            Warn(error)
 
 
 jarvis = Jarvis()

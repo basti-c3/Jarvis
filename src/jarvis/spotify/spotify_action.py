@@ -1,6 +1,8 @@
 from jarvis.Jarvis import jarvis
 from jarvis.spotify.ResponseError import ResponseError
+from jarvis.spotify.SpotifyApiCommunicationService import PlaybackNotStartedError
 from jarvis.spotify.spotify_utils import raise_spotify_response_error
+from shared.utils import Warn
 
 
 def spotify_action(success_message: str = None):
@@ -14,5 +16,8 @@ def spotify_action(success_message: str = None):
                 return result
             except ResponseError as error:
                 raise_spotify_response_error(error.args[0])
+            except PlaybackNotStartedError as error:
+                Warn(error)
+                jarvis.say("I apologize, but something went wrong when trying to play something from Spotify.")
         return wrapper
     return decorator

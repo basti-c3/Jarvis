@@ -2,6 +2,8 @@
 *.pyc
 .idea/
 .env
+.venv/
+*.egg-info/
 # Ignore models but keep the readme
 /models/*
 !/models/Readme.md
@@ -15,3 +17,6 @@
 /TTS/tests/data/*
 
 /src/tests/manual_tests/*
+
+# Spotify access tokens
+/src/resources/spotify_tokens/*.json

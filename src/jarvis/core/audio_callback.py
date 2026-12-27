@@ -12,7 +12,7 @@ def audio_callback(indata, frames, time, status):
     pcm = indata[:, 0].astype(np.int16)
     pcm_resampled = resample_audio(pcm, anker.audio_mic_sample_rate, config.AUDIO_RATE)
 
-    # Split into Porcupine-sized frames
+    # Split into frames of the size the wake word engine needs
     frame_len = jarvis.wake_word.frame_length()
     for i in range(0, len(pcm_resampled), frame_len):
         frame = pcm_resampled[i:i + frame_len]

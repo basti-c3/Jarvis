@@ -1,0 +1,15 @@
+[Unit]
+Description=Jarvis voice assistant
+Wants=jarvis-stt.service jarvis-tts.service
+After=jarvis-stt.service jarvis-tts.service
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=@JARVIS_DIR@
+Environment=PYTHONUNBUFFERED=1 NO_COLOR=1 PYTHONPATH=@JARVIS_DIR@/src
+ExecStart=@JARVIS_DIR@/.venv/bin/python -m jarvis.main
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

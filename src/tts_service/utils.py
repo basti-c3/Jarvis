@@ -1,17 +1,18 @@
 import threading
-import torch
 
-from TTS.tts.configs.xtts_config import XttsConfig
-from TTS.tts.models.xtts import XttsAudioConfig, XttsArgs
-from TTS.config.shared_configs import BaseDatasetConfig
-
-from TTS.api import TTS
-from shared.Anker import anker
 from shared.paths import XTTS_MODEL_PATH, PRECAL_AUDIOS_PATH
-from shared.utils import Warn, play_audio_file
+from shared.speaker import play_on_speaker
+from shared.utils import Warn
 
 
 def load_xtts_model_from_checkpoint():
+    # Imported here, as the prerecorded phrases need neither torch nor TTS. They are not installed on the Raspberry Pi
+    import torch
+    from TTS.api import TTS
+    from TTS.config.shared_configs import BaseDatasetConfig
+    from TTS.tts.configs.xtts_config import XttsConfig
+    from TTS.tts.models.xtts import XttsAudioConfig, XttsArgs
+
     model_name = XTTS_MODEL_PATH
 
     # First allow some TTS classes, so that torch does not throw an error
@@ -22,7 +23,7 @@ def load_xtts_model_from_checkpoint():
 
 def play_audio(filename):
     filepath = str(PRECAL_AUDIOS_PATH / f"{filename}.wav")
-    play_audio_file(filepath, anker.anker_speaker_device, anker.audio_speaker_sample_rate)
+    play_on_speaker(filepath)
 
 
 def say_with_model(self, text):
@@ -107,5 +108,10 @@ def say(text: str):
             play_audio("ofcoursehereyougo")
         case "Sorry Sir, but the speech service is not responding.":
             play_audio("sorrysirbutthespeechserviceisnotresponding")
+        case "Sorry Sir, but no spotify device was found to play at.":
+            # No own recording yet, this one has the same meaning
+            play_audio("sorrysirtherewasaproblemfindingthecorrectdevicewherethemusicshouldbeplayed")
         case "shuttingdowngoodbyesir":
             play_audio("shuttingdowngoodbyesir")
+        case _:
+            raise ValueError("There is no recording for this text")

@@ -7,13 +7,28 @@ name = "jarvis"
 version = "0.0.1"
 description = "Voice assistant incl. STT, TTS with Jarvis' voice"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
+# Everything needed to run Jarvis, also on the Raspberry Pi. Creating new phrases or voices (tts_service/JarvisTTS.py and
+# text_to_speech_dev) additionally needs torch and TTS, see src/tts_service/text_to_speech_dev/Readme.md
 dependencies = [
-    "vosk",
-    "sounddevice",
+    "numpy",
+    "paho-mqtt==2.1.0",
+    "python-dotenv",
     "pyyaml",
-    "pytest",
+    "pyzmq",
+    "requests",
+    "scipy",
+    "sounddevice",
+    "soundfile",
+    "vosk==0.3.45",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["src/tests"]
+pythonpath = ["src"]

@@ -1,26 +1,55 @@
 import json
 import os
+import subprocess
+import time
 import urllib.parse
 from datetime import datetime, timedelta
 
 import requests
 import base64
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv, set_key
 
 from jarvis.exceptions import SpotifyConnectionError
 from shared.paths import spotify_base_url, spotify_token_url, spotify_redirect_url, spotify_auth_url, \
-    SPOTIFY_TOKEN_DIR_PATH
+    SPOTIFY_TOKEN_DIR_PATH, ENV_FILE_PATH, SOLOIST_PATH
 from jarvis.spotify.ResponseError import ResponseError
 from jarvis.spotify.spotify_utils import print_warning_response_json_if_possible
 from shared.utils import *
+
+
+REQUEST_TIMEOUT = (5, 10)  # Seconds to connect / to answer. Without it a lost connection blocks Jarvis forever
+DEVICE_CACHE_SECONDS = 10  # Long enough for one command, devices come and go between commands
+
+
+START_TIMEOUT = 6  # Seconds until the music has to play
+
+
+class PlaybackNotStartedError(Exception):
+    """Spotify accepted the command, but nothing is playing."""
+
+
+class SpotifyLoginRequiredError(Exception):
+    def __init__(self, reason):
+        super().__init__(f"{reason} Please log in again with spotify_login.bat on your computer "
+                         "(Spotify requires this every 180 days). Jarvis does not have to be restarted.")
+
+
+def get_authorization_url(client_id):
+    """The page where the user allows Jarvis to control their Spotify account."""
+    params = {
+        'client_id': client_id,
+        'response_type': 'code',
+        'redirect_uri': spotify_redirect_url,
+        'scope': 'user-read-playback-state user-modify-playback-state'
+    }
+    return f"{spotify_auth_url}?{urllib.parse.urlencode(params)}"
 
 
 class SpotifyApiCommunicationService:
     def __init__(self):
         self.base_url = spotify_base_url
         self.token_url = spotify_token_url
-        self.redirect_url = spotify_redirect_url
         self.token_dir_path = SPOTIFY_TOKEN_DIR_PATH
         if not os.path.exists(self.token_dir_path) or len(os.listdir(self.token_dir_path)) == 0:
             Warn(f"Error: spotify token path does not exist: {os.path.abspath(self.token_dir_path)}")
@@ -31,32 +60,83 @@ class SpotifyApiCommunicationService:
         self.client_id = os.getenv('SPOTIFY_CLIENT_ID')
         self.client_secret = os.getenv('SPOTIFY_CLIENT_SECRET')
         if not self.client_id or not self.client_secret:
-            raise ValueError(f"Error in SpotifyAPI __init__: client_id: {self.client_id} and "
-                             f"client_secret: {self.client_secret} must be set")
+            raise ValueError("Error in SpotifyAPI __init__: SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET must be set")
 
         # Load access token
-        self.refresh_token = os.getenv('SPOTIFY_REFRESH_TOKEN')
-        if self.refresh_token is None or self.refresh_token == "":
-            self.initialize_authorization_for_acccount_once()
+        self.refresh_token = None  # Read from the .env file when it is needed
         self._access_token_dict = None  # placeholder
 
         # Connect device
         self.device_id = None
+        self._device_found_at = None
 
     def _ensure_device_connected(self):
-        """Connect device if not connected yet."""
-        if self.device_id is None:
-            devices = self.get_available_devices()
-            if devices:
-                self.device_id = devices[0]['id']
-            else:
+        """
+        Look for a device to play at. If SPOTIFY_DEVICE is set (by pi/setup_spotify.sh), always use the device with
+        that name, otherwise preferably the one that is currently active.
+        """
+        if self.device_id is not None and time.monotonic() - self._device_found_at < DEVICE_CACHE_SECONDS:
+            return
+        self.device_id = None
+        wanted_name = os.getenv('SPOTIFY_DEVICE')
+        if wanted_name:
+            device = self._find_device_by_name(wanted_name) or self._wake_up_own_player(wanted_name)
+            if device is None:
+                raise SpotifyConnectionError(f"Spotify does not list the device '{wanted_name}'. Is its player running?")
+        else:
+            devices = [device for device in self.get_available_devices() or [] if device.get('id')]
+            if not devices:
                 raise SpotifyConnectionError("No devices found to play at!")
+            device = next((device for device in devices if device.get('is_active')), devices[0])
+        self.device_id = device['id']
+        self._device_found_at = time.monotonic()
+
+    def _find_device_by_name(self, name):
+        for device in self.get_available_devices() or []:
+            if device.get('id') and device['name'].strip().lower() == name.strip().lower():
+                return device
+        return None
+
+    def _wake_up_own_player(self, name):
+        """Spotify can forget a device that was not used for a while. The player on this machine can report itself."""
+        if not os.path.exists(SOLOIST_PATH):
+            return None
+        try:
+            subprocess.run([SOLOIST_PATH, "ctl", "activate"], capture_output=True, text=True, timeout=10, check=True)
+        except (subprocess.SubprocessError, OSError) as error:
+            Warn(f"The Spotify player does not respond: {getattr(error, 'stderr', '') or error}")
+            return None
+        for _ in range(5):
+            time.sleep(1)
+            device = self._find_device_by_name(name)
+            if device is not None:
+                return device
+        return None
+
+    def _wait_until_playing(self):
+        """Spotify also accepts commands for players that are stuck, so look whether the music really plays."""
+        end = time.monotonic() + START_TIMEOUT
+        while True:
+            time.sleep(0.7)
+            response = requests.get(f"{self.base_url}/me/player", headers=self.get_headers(), timeout=REQUEST_TIMEOUT)
+            if response.status_code not in [200, 204]:
+                Warn(f"Spotify: Could not check the playback, status: {response.status_code}")
+                return
+            state = response.json() if response.status_code == 200 else {}
+            if (state.get('is_playing') and (state.get('device') or {}).get('id') == self.device_id
+                    and (state.get('progress_ms') or 0) > 0):
+                return
+            if time.monotonic() > end:
+                self.device_id = None  # Search again the next time
+                raise PlaybackNotStartedError(f"Spotify accepted the command, but nothing is playing: "
+                                              f"playing={state.get('is_playing')}, "
+                                              f"device={(state.get('device') or {}).get('name')}")
 
     def get_available_devices(self):
         """Retrieve a list of available Spotify Connect devices."""
         url = f"{self.base_url}/me/player/devices"
         headers = self.get_headers()
-        response = requests.get(url, headers=headers)
+        response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
 
         if response.status_code == 200:
             devices = response.json().get('devices', [])
@@ -69,23 +149,6 @@ class SpotifyApiCommunicationService:
             Warn(f"Spotify: Failed to get available devices, status: {response.status_code}")
             print_warning_response_json_if_possible(response)
             return None
-
-    def initialize_authorization_for_acccount_once(self):
-        scope = 'user-read-playback-state user-modify-playback-state'
-        params = {
-            'client_id': self.client_id,
-            'response_type': 'code',
-            'redirect_uri': self.redirect_url,
-            'scope': scope
-        }
-
-        url = f"{spotify_auth_url}?{urllib.parse.urlencode(params)}"
-        raise Exception(f"No Error, just initialization: Visit the following URL ({url}) to authorize.\n"
-                        f"      Then when accepting the connection, copy the code in the url and run "
-                        f"      get_refresh_token_from_authorization with the given code to retrieve the needed "
-                        f"      refresh_token. "
-                        f"       For example \"{self.redirect_url}?code=ABC\" --> AUTHORIZATION_CODE=ABC"
-                        "")
 
     def get_access_token(self):
         """Get a new access token if needed."""
@@ -157,8 +220,11 @@ class SpotifyApiCommunicationService:
             json.dump(self._access_token_dict, file, indent=4)
 
     def refresh_access_token(self):
-        if self.refresh_token is None or self.refresh_token == "":
-            raise Exception("Error in get_access_token: self.refresh_token is not given but has to be at this point!")
+        # Always read the file, so that a new login is used without restarting Jarvis
+        self.refresh_token = (dotenv_values(ENV_FILE_PATH).get('SPOTIFY_REFRESH_TOKEN')
+                              or os.getenv('SPOTIFY_REFRESH_TOKEN'))
+        if not self.refresh_token:
+            raise SpotifyLoginRequiredError("There is no Spotify login yet.")
 
         client_creds = f"{self.client_id}:{self.client_secret}"
         client_creds_b64 = base64.b64encode(client_creds.encode()).decode()
@@ -172,13 +238,20 @@ class SpotifyApiCommunicationService:
             "Content-Type": "application/x-www-form-urlencoded"
         }
 
-        response = requests.post(self.token_url, headers=request_headers, data=request_data)
+        response = requests.post(self.token_url, headers=request_headers, data=request_data, timeout=REQUEST_TIMEOUT)
 
         if response.status_code == 200:
             self._access_token_dict = response.json()
+            # Spotify can replace the refresh token. The old one stops working then, so it has to be stored
+            new_refresh_token = self._access_token_dict.pop('refresh_token', None)
+            if new_refresh_token and new_refresh_token != self.refresh_token:
+                self.refresh_token = new_refresh_token
+                set_key(ENV_FILE_PATH, 'SPOTIFY_REFRESH_TOKEN', new_refresh_token)
             self.save_token()
+        elif 'invalid_grant' in response.text:
+            raise SpotifyLoginRequiredError("The Spotify login has expired or was revoked.")
         else:
-            raise Exception(f"Error refreshing access token: {response.json()}")
+            raise Exception(f"Error refreshing access token, status {response.status_code}: {response.text}")
 
     def get_headers(self):
         """Generate headers for Spotify API requests using the access token."""
@@ -190,22 +263,10 @@ class SpotifyApiCommunicationService:
             "Content-Type": "application/json"
         }
 
-    def get_top_tracks(self, artist_id):
-        """Get the top tracks for an artist using their Spotify ID."""
-        self._ensure_device_connected()
-        url = f"{self.base_url}/artists/{artist_id}/top-tracks"
-        return self.get_tracks_by_query(url, "tracks")
-
     def get_album_tracks(self, album_id):
         """Get all tracks for an album using its Spotify ID."""
         self._ensure_device_connected()
         url = f"{self.base_url}/albums/{album_id}/tracks"
-        return self.get_tracks_by_query(url)
-
-    def get_playlist_tracks(self, playlist_id):
-        """Get all tracks for a playlist using its Spotify ID."""
-        self._ensure_device_connected()
-        url = f"{self.base_url}/playlists/{playlist_id}/tracks"
         return self.get_tracks_by_query(url)
 
     def get_tracks_by_query(self, url, results_key='items'):
@@ -214,7 +275,7 @@ class SpotifyApiCommunicationService:
         params = {
             "market": "DE"  # Adjust market if needed
         }
-        response = requests.get(url, headers=headers, params=params)
+        response = requests.get(url, headers=headers, params=params, timeout=REQUEST_TIMEOUT)
 
         if response.status_code == 200:
             results = response.json()
@@ -224,7 +285,7 @@ class SpotifyApiCommunicationService:
             Warn(f"Failed to get tracks for url {url}: {response.status_code}")
             return None
 
-    def search(self, query, types='track,artist,album,playlist', limit=10):
+    def search(self, query, types='track,artist,album,playlist', limit=10, offset=0):
         """Search for content on Spotify across multiple types."""
         self._ensure_device_connected()
         url = f"{self.base_url}/search"
@@ -232,10 +293,11 @@ class SpotifyApiCommunicationService:
         params = {
             'q': query,
             'type': types,
-            'limit': limit
+            'limit': limit,
+            'offset': offset
         }
 
-        response = requests.get(url, headers=headers, params=params)
+        response = requests.get(url, headers=headers, params=params, timeout=REQUEST_TIMEOUT)
 
         if response.status_code == 200:
             results = response.json()
@@ -257,6 +319,25 @@ class SpotifyApiCommunicationService:
                 print(f"No track found with the name '{query_str}'")
                 return None
         return None
+
+    def get_more_tracks(self, track):
+        """URIs of other songs by the artist of the given track. Empty if there are none or the search fails."""
+        uris = {track['name'].lower(): None}  # Only one version of each song
+        offset = 0
+        try:
+            artist = track['artists'][0]
+            for _ in range(4):  # Spotify only returns a few songs at once
+                results = self.search(f'artist:"{artist["name"]}"', types="track", offset=offset) or {}
+                others = results.get('tracks', {}).get('items', [])
+                if not others:
+                    break
+                offset += len(others)
+                for other in others:
+                    if other and artist['id'] in [a['id'] for a in other['artists']]:  # Not only a similar name
+                        uris.setdefault(other['name'].lower(), other['uri'])
+        except (KeyError, IndexError, requests.RequestException) as error:
+            Warn(f"Could not find more songs: {error}")
+        return [uri for uri in uris.values() if uri]
 
     def search_artist(self, artist_name):
         """Search for an artist by name and return their Spotify ID."""
@@ -303,7 +384,7 @@ class SpotifyApiCommunicationService:
 
         results = self.search(query_str, types=types)
         if results is not None:
-            items = results.get('playlists', {}).get('items', [])
+            items = [item for item in results.get('playlists', {}).get('items', []) if item]  # Can contain None
             if items:
                 playlist_id = items[0]['id']
                 return playlist_id
@@ -313,26 +394,35 @@ class SpotifyApiCommunicationService:
         return None
 
     def play_tracks(self, track_uris, shuffle):
-        """Play a list of track URIs on a specific device."""
+        """Play a list of track URIs, always beginning with the first one."""
+        self._start_playback({"uris": track_uris, "offset": {"position": 0}}, shuffle)
+
+    def play_context(self, context_uri, shuffle):
+        """Play a whole artist, playlist or album by its URI, for example "spotify:artist:<id>"."""
+        self._start_playback({"context_uri": context_uri}, shuffle)
+
+    def _start_playback(self, body, shuffle):
+        """Start playing the given content on the connected device."""
         self._ensure_device_connected()
         url = f"{self.base_url}/me/player/play"
         headers = self.get_headers()
 
         url += f"?device_id={self.device_id}"
 
-        # Set shuffle state if specified
-        if shuffle:
-            shuffle_url = f"{self.base_url}/me/player/shuffle?state=true&device_id={self.device_id}"
-            shuffle_response = requests.put(shuffle_url, headers=headers)
-            if shuffle_response.status_code != 200:
-                Warn(f"Failed to set shuffle, status: {shuffle_response.status_code}")
-                print_warning_response_json_if_possible(shuffle_response)
+        # Always set it, as the device remembers the state of the last time
+        shuffle_url = (f"{self.base_url}/me/player/shuffle?state={'true' if shuffle else 'false'}"
+                       f"&device_id={self.device_id}")
+        shuffle_response = requests.put(shuffle_url, headers=headers, timeout=REQUEST_TIMEOUT)
+        if shuffle_response.status_code not in [200, 204]:
+            Warn(f"Failed to set shuffle, status: {shuffle_response.status_code}")
+            print_warning_response_json_if_possible(shuffle_response)
 
         # Make the request
-        response = requests.put(url, headers=headers, json={"uris": track_uris})
+        response = requests.put(url, headers=headers, json=body, timeout=REQUEST_TIMEOUT)
 
-        if response.status_code != 204:
+        if response.status_code not in [200, 204]:
             raise ResponseError(response)
+        self._wait_until_playing()
 
     def stop(self):
         """Stop playback on the currently connected device."""
@@ -342,7 +432,7 @@ class SpotifyApiCommunicationService:
 
         url = f"{self.base_url}/me/player/pause?device_id={self.device_id}"
         headers = self.get_headers()
-        response = requests.put(url, headers=headers)
+        response = requests.put(url, headers=headers, timeout=REQUEST_TIMEOUT)
 
         if response.status_code not in [200, 204]:
             raise ResponseError(response)
@@ -355,7 +445,7 @@ class SpotifyApiCommunicationService:
 
         url = f"{self.base_url}/me/player/play?device_id={self.device_id}"
         headers = self.get_headers()
-        response = requests.put(url, headers=headers)
+        response = requests.put(url, headers=headers, timeout=REQUEST_TIMEOUT)
 
         if response.status_code not in [200, 204]:
             raise ResponseError(response)
@@ -368,7 +458,7 @@ class SpotifyApiCommunicationService:
 
         url = f"{self.base_url}/me/player/next?device_id={self.device_id}"
         headers = self.get_headers()
-        response = requests.post(url, headers=headers)
+        response = requests.post(url, headers=headers, timeout=REQUEST_TIMEOUT)
 
         if response.status_code not in [200, 204]:
             raise ResponseError(response)
@@ -382,10 +472,17 @@ class SpotifyApiCommunicationService:
         url = f"{self.base_url}/me/player/repeat?state={'track' if on else 'off'}&device_id={self.device_id}"
 
         headers = self.get_headers()
-        response = requests.put(url, headers=headers)
+        response = requests.put(url, headers=headers, timeout=REQUEST_TIMEOUT)
 
         if response.status_code not in [200, 204]:
             raise ResponseError(response)
 
 
-spotify_api_communication_service = SpotifyApiCommunicationService()
+_spotify_api = None
+
+
+def get_spotify_api() -> SpotifyApiCommunicationService:
+    global _spotify_api
+    if _spotify_api is None:
+        _spotify_api = SpotifyApiCommunicationService()
+    return _spotify_api

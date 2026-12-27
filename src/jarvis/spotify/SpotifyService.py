@@ -1,16 +1,18 @@
 from jarvis.Jarvis import jarvis
 from jarvis.spotify.SpotifyCommandTypes import PlayType
 from jarvis.spotify.spotify_action import spotify_action
-from jarvis.spotify.SpotifyApiCommunicationService import spotify_api_communication_service
+from jarvis.spotify.SpotifyApiCommunicationService import get_spotify_api
 from shared.utils import *
 
 
 class SpotifyService:
-    def __init__(self):
-        self.spotify_api = spotify_api_communication_service
+    @property
+    def spotify_api(self):
+        # Created at first use, so that a missing Spotify configuration does not disable all the other commands
+        return get_spotify_api()
 
     def play_artist(self, artist_name):
-        """Play an artist's top tracks."""
+        """Play music of an artist."""
         # Search for the artist to get their Spotify ID
         artist_id = self.spotify_api.search_artist(artist_name)
         if not artist_id:
@@ -19,18 +21,7 @@ class SpotifyService:
             Warn(f"Cannot play artist: '{artist_name}' not found.")
             return
 
-        # Get the artist's top tracks
-        top_tracks = self.spotify_api.get_top_tracks(artist_id)
-
-        if not top_tracks:
-            # jarvis.say(f"Sorry, but I did not find the top tracks by artist {artist_name}.")
-            jarvis.say(f"Sorry, but I did not find the top tracks of that artist.")
-            Warn(f"No top tracks found for artist with ID {artist_id}.")
-            return
-
-        # Playing tracks on specified device or default one
-        top_tracks_uris = [track['uri'] for track in top_tracks]
-        self._play(top_tracks_uris, PlayType.artist, artist_name, shuffle=True)
+        self._play_context(f"spotify:artist:{artist_id}", shuffle=True)
 
     def play_track(self, track_name, artist_name=None):
         """Play a song, optionally by a given artist."""
@@ -48,7 +39,9 @@ class SpotifyService:
             jarvis.say("Sorry Sir, but I could not find that song.")
             return
 
-        self._play([track['uri']], PlayType.track, play_content_str, shuffle=False)
+        # Without more songs the music would end after this one and there would be nothing to skip to
+        track_uris = [track['uri']] + self.spotify_api.get_more_tracks(track)
+        self._play(track_uris, PlayType.track, play_content_str, shuffle=False)
 
     def play_album(self, album_name, artist_name=None):
         """Play an album."""
@@ -76,30 +69,24 @@ class SpotifyService:
 
     def play_playlist(self, playlist_name, artist_name=None):
         """Play a playlist, both your own or public ones possible."""
-        play_content_str = f'{playlist_name} by {artist_name}' if artist_name else playlist_name
-
         playlist_id = self.spotify_api.search_playlist(playlist_name, artist_name)
         if not playlist_id:
-            Warn(f"Cannot play playlist, got no id for '{playlist_id}'.")
+            Warn(f"Cannot play playlist, got no id for '{playlist_name}'.")
             # jarvis.say(f"Sorry, but I did not find the playlist {play_content_str}.")
             jarvis.say("Sorry Sir, but I did not find that playlist.")
             return
 
-        # Get the playlist tracks
-        playlist_items = self.spotify_api.get_playlist_tracks(playlist_id)
-        if not playlist_items:
-            Warn(f"No playlist tracks found for playlist with ID {playlist_id}.")
-            # jarvis.say(f"Sorry, but I did not find any tracks in playlist {play_content_str}.")
-            jarvis.say(f"Sorry Sir, but I did not find any tracks in the given playlist.")
-            return
-        playlist_track_uris = [item['track']['uri'] for item in playlist_items if 'track' in item]
-
-        self._play(playlist_track_uris, PlayType.playlist, play_content_str, shuffle=True)
+        self._play_context(f"spotify:playlist:{playlist_id}", shuffle=True)
 
     @spotify_action("Certainly, Sir. Playing from Spotify now!")
     def _play(self, track_uris, play_type, play_content_str, shuffle=True):
         """Send the play command."""
         self.spotify_api.play_tracks(track_uris, shuffle)
+
+    @spotify_action("Certainly, Sir. Playing from Spotify now!")
+    def _play_context(self, context_uri, shuffle=True):
+        """Send the play command for a whole artist or playlist."""
+        self.spotify_api.play_context(context_uri, shuffle)
 
     @spotify_action("Of course, Sir!")
     def stop_playing(self):
