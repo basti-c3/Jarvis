@@ -4,7 +4,10 @@ import platform
 import numpy as np
 import soundfile as sf
 import sounddevice as sd
+from dotenv import dotenv_values
 from scipy.signal import resample_poly
+
+from shared.paths import ENV_FILE_PATH
 
 
 def Warn(message, *args):
@@ -73,6 +76,16 @@ def resample_audio(samples: np.ndarray, input_rate, output_rate, output_int16=Tr
     return np.clip(resampled, -32768, 32767).astype(np.int16)
 
 
+def get_volume_factor():
+    """JARVIS_VOLUME of the .env file in percent. Read for every sound, so a change works without a restart."""
+    setting = dotenv_values(ENV_FILE_PATH).get("JARVIS_VOLUME") or "100"
+    try:
+        return max(0.0, float(setting.strip().rstrip("%")) / 100)
+    except ValueError:
+        Warn(f"JARVIS_VOLUME has to be a number like 50, but is '{setting}'. Using 100.")
+        return 1.0
+
+
 def play_audio_file(file_path, out_device, play_samplerate, volume=0.3):
     sd.stop()
     data, samplerate = sf.read(file_path, dtype='float32')
@@ -80,7 +93,7 @@ def play_audio_file(file_path, out_device, play_samplerate, volume=0.3):
         data = resample_audio(data, samplerate, play_samplerate, output_int16=False)
 
     # Scale volume (keep float32)
-    data = np.clip(data * volume, -1.0, 1.0)
+    data = np.clip(data * volume * get_volume_factor(), -1.0, 1.0)
 
     sd.play(data, play_samplerate, device=out_device)
     sd.wait()  # Wait until playback is done

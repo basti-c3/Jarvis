@@ -56,14 +56,14 @@ systemctl --user restart jarvis.service
 sleep 8
 systemctl --user --no-pager --lines=0 status jarvis-stt jarvis-tts jarvis || true
 for unit in jarvis-stt jarvis-tts jarvis; do
-    systemctl --user is-active --quiet "$unit" || fail "$unit is not running. See: journalctl --user -u $unit -n 50"
+    systemctl --user is-active --quiet "$unit" || fail "$unit is not running. See: sudo journalctl -n 50 _SYSTEMD_USER_UNIT=$unit.service"
 done
 
 cat <<DONE
 
 Jarvis is running and will start at every boot. Say "Jarvis, skip this song".
 
-  Logs:     journalctl --user -f -u jarvis -u jarvis-stt -u jarvis-tts
+  Logs:     sudo journalctl -f _SYSTEMD_USER_UNIT=jarvis.service _SYSTEMD_USER_UNIT=jarvis-stt.service _SYSTEMD_USER_UNIT=jarvis-tts.service
   Restart:  systemctl --user restart jarvis
   Stop:     systemctl --user stop jarvis
 DONE
