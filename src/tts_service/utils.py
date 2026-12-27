@@ -1,8 +1,8 @@
 import threading
 
-from shared.Anker import anker
 from shared.paths import XTTS_MODEL_PATH, PRECAL_AUDIOS_PATH
-from shared.utils import Warn, play_audio_file
+from shared.speaker import play_on_speaker
+from shared.utils import Warn
 
 
 def load_xtts_model_from_checkpoint():
@@ -23,7 +23,7 @@ def load_xtts_model_from_checkpoint():
 
 def play_audio(filename):
     filepath = str(PRECAL_AUDIOS_PATH / f"{filename}.wav")
-    play_audio_file(filepath, anker.anker_speaker_device, anker.audio_speaker_sample_rate)
+    play_on_speaker(filepath)
 
 
 def say_with_model(self, text):

@@ -20,14 +20,16 @@ class FakeSpotify:
         self.requests = []
         self.token_answer = (200, {"access_token": "access", "expires_in": 3600})
         self.play_answer = (204, None)
+        self.devices = [{"id": "device", "name": "Speaker", "type": "Speaker", "is_active": True}]
+        self.player = {"is_playing": True, "progress_ms": 500, "device": {"id": "device", "name": "Speaker"}}
 
     def request(self, session, method, url, **kwargs):
         path = urlparse(url).path
         self.requests.append((method.upper(), path, parse_qs(urlparse(url).query), kwargs))
         status, body = {
             "/api/token": self.token_answer,
-            "/v1/me/player/devices": (200, {"devices": [
-                {"id": "device", "name": "Speaker", "type": "Speaker", "is_active": True}]}),
+            "/v1/me/player/devices": (200, {"devices": self.devices}),
+            "/v1/me/player": (200, self.player),
             "/v1/search": (200, {"artists": {"items": [{"id": "artist_id"}]},
                                  "playlists": {"items": [None, {"id": "playlist_id"}]}}),
             "/v1/me/player/shuffle": (204, None),
@@ -59,6 +61,9 @@ def spotify(monkeypatch, tmp_path, env_file):
     monkeypatch.setattr(api_module, "SPOTIFY_TOKEN_DIR_PATH", str(tmp_path / "tokens"))
     (tmp_path / "tokens").mkdir()
     monkeypatch.setattr(api_module, "_spotify_api", None)
+    monkeypatch.setattr(api_module.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(api_module, "START_TIMEOUT", 0)
+    monkeypatch.delenv("SPOTIFY_DEVICE", raising=False)
     return fake
 
 
@@ -150,3 +155,39 @@ def test_new_login_is_used_without_restart(spotify, env_file):
     spotify.token_answer = (200, {"access_token": "access", "expires_in": 3600})
     assert api.get_access_token() == "access"
     assert spotify.requests[-1][3]["data"]["refresh_token"] == "fresh"
+
+
+PI = {"id": "pi", "name": "Jarvis", "type": "Speaker", "is_active": False}
+
+
+def test_music_that_does_not_start_is_reported(spotify, spoken):
+    spotify.player["is_playing"] = False
+    process_command("play something from adele")
+    assert spoken == ["I apologize, but something went wrong when trying to play something from Spotify."]
+
+
+def test_configured_device_is_preferred_over_the_active_one(spotify, spoken, monkeypatch):
+    monkeypatch.setenv("SPOTIFY_DEVICE", "jarvis")
+    spotify.devices.append(PI)
+    spotify.player["device"] = PI
+    process_command("play something from adele")
+    assert spotify.sent_to("/v1/me/player/play")[0][2] == {"device_id": ["pi"]}
+    assert spoken == ["Certainly, Sir. Playing from Spotify now!"]
+
+
+def test_never_plays_elsewhere_if_the_configured_device_is_missing(spotify, monkeypatch, tmp_path):
+    monkeypatch.setenv("SPOTIFY_DEVICE", "Jarvis")
+    monkeypatch.setattr(api_module, "SOLOIST_PATH", str(tmp_path / "missing"))
+    with pytest.raises(api_module.SpotifyConnectionError, match="Jarvis"):
+        process_command("play something from adele")
+    assert not spotify.sent_to("/v1/me/player/play")
+
+
+def test_own_player_is_woken_up_if_spotify_forgot_it(spotify, monkeypatch, tmp_path):
+    (tmp_path / "soloist").touch()
+    monkeypatch.setenv("SPOTIFY_DEVICE", "Jarvis")
+    monkeypatch.setattr(api_module, "SOLOIST_PATH", str(tmp_path / "soloist"))
+    monkeypatch.setattr(api_module.subprocess, "run", lambda command, **kwargs: spotify.devices.append(PI))
+    spotify.player["device"] = PI
+    process_command("play something from adele")
+    assert spotify.sent_to("/v1/me/player/play")[0][2] == {"device_id": ["pi"]}

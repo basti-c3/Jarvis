@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import time
 import urllib.parse
 from datetime import datetime, timedelta
@@ -11,7 +12,7 @@ from dotenv import dotenv_values, load_dotenv, set_key
 
 from jarvis.exceptions import SpotifyConnectionError
 from shared.paths import spotify_base_url, spotify_token_url, spotify_redirect_url, spotify_auth_url, \
-    SPOTIFY_TOKEN_DIR_PATH, ENV_FILE_PATH
+    SPOTIFY_TOKEN_DIR_PATH, ENV_FILE_PATH, SOLOIST_PATH
 from jarvis.spotify.ResponseError import ResponseError
 from jarvis.spotify.spotify_utils import print_warning_response_json_if_possible
 from shared.utils import *
@@ -19,6 +20,13 @@ from shared.utils import *
 
 REQUEST_TIMEOUT = (5, 10)  # Seconds to connect / to answer. Without it a lost connection blocks Jarvis forever
 DEVICE_CACHE_SECONDS = 10  # Long enough for one command, devices come and go between commands
+
+
+START_TIMEOUT = 6  # Seconds until the music has to play
+
+
+class PlaybackNotStartedError(Exception):
+    """Spotify accepted the command, but nothing is playing."""
 
 
 class SpotifyLoginRequiredError(Exception):
@@ -63,16 +71,66 @@ class SpotifyApiCommunicationService:
         self._device_found_at = None
 
     def _ensure_device_connected(self):
-        """Look for a device to play at, preferably the one that is currently active."""
+        """
+        Look for a device to play at. If SPOTIFY_DEVICE is set (by pi/setup_spotify.sh), always use the device with
+        that name, otherwise preferably the one that is currently active.
+        """
         if self.device_id is not None and time.monotonic() - self._device_found_at < DEVICE_CACHE_SECONDS:
             return
         self.device_id = None
-        devices = [device for device in self.get_available_devices() or [] if device.get('id')]
-        if not devices:
-            raise SpotifyConnectionError("No devices found to play at!")
-        device = next((device for device in devices if device.get('is_active')), devices[0])
+        wanted_name = os.getenv('SPOTIFY_DEVICE')
+        if wanted_name:
+            device = self._find_device_by_name(wanted_name) or self._wake_up_own_player(wanted_name)
+            if device is None:
+                raise SpotifyConnectionError(f"Spotify does not list the device '{wanted_name}'. Is its player running?")
+        else:
+            devices = [device for device in self.get_available_devices() or [] if device.get('id')]
+            if not devices:
+                raise SpotifyConnectionError("No devices found to play at!")
+            device = next((device for device in devices if device.get('is_active')), devices[0])
         self.device_id = device['id']
         self._device_found_at = time.monotonic()
+
+    def _find_device_by_name(self, name):
+        for device in self.get_available_devices() or []:
+            if device.get('id') and device['name'].strip().lower() == name.strip().lower():
+                return device
+        return None
+
+    def _wake_up_own_player(self, name):
+        """Spotify can forget a device that was not used for a while. The player on this machine can report itself."""
+        if not os.path.exists(SOLOIST_PATH):
+            return None
+        try:
+            subprocess.run([SOLOIST_PATH, "ctl", "activate"], capture_output=True, text=True, timeout=10, check=True)
+        except (subprocess.SubprocessError, OSError) as error:
+            Warn(f"The Spotify player does not respond: {getattr(error, 'stderr', '') or error}")
+            return None
+        for _ in range(5):
+            time.sleep(1)
+            device = self._find_device_by_name(name)
+            if device is not None:
+                return device
+        return None
+
+    def _wait_until_playing(self):
+        """Spotify also accepts commands for players that are stuck, so look whether the music really plays."""
+        end = time.monotonic() + START_TIMEOUT
+        while True:
+            time.sleep(0.7)
+            response = requests.get(f"{self.base_url}/me/player", headers=self.get_headers(), timeout=REQUEST_TIMEOUT)
+            if response.status_code not in [200, 204]:
+                Warn(f"Spotify: Could not check the playback, status: {response.status_code}")
+                return
+            state = response.json() if response.status_code == 200 else {}
+            if (state.get('is_playing') and (state.get('device') or {}).get('id') == self.device_id
+                    and (state.get('progress_ms') or 0) > 0):
+                return
+            if time.monotonic() > end:
+                self.device_id = None  # Search again the next time
+                raise PlaybackNotStartedError(f"Spotify accepted the command, but nothing is playing: "
+                                              f"playing={state.get('is_playing')}, "
+                                              f"device={(state.get('device') or {}).get('name')}")
 
     def get_available_devices(self):
         """Retrieve a list of available Spotify Connect devices."""
@@ -344,6 +402,7 @@ class SpotifyApiCommunicationService:
 
         if response.status_code not in [200, 204]:
             raise ResponseError(response)
+        self._wait_until_playing()
 
     def stop(self):
         """Stop playback on the currently connected device."""

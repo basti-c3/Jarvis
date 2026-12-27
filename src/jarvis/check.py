@@ -16,7 +16,8 @@ from dotenv import load_dotenv
 
 from shared.Anker import anker
 from shared.paths import ENV_FILE_PATH, JARVIS_AWAKEN_PATH, JARVIS_SHUTDOWN_PATH, PRECAL_AUDIOS_PATH, SRC_DIR
-from shared.utils import play_audio_file, resample_audio
+from shared.speaker import find_pipewire_speaker, play_on_speaker
+from shared.utils import resample_audio
 
 
 def check_ports():
@@ -50,8 +51,8 @@ def check_microphone():
 
 
 def check_speaker():
-    play_audio_file(PRECAL_AUDIOS_PATH / "yes.wav", anker.anker_speaker_device, anker.audio_speaker_sample_rate)
-    return sd.query_devices(anker.anker_speaker_device)['name']
+    play_on_speaker(PRECAL_AUDIOS_PATH / "yes.wav")
+    return find_pipewire_speaker() or sd.query_devices(anker.anker_speaker_device)['name']
 
 
 def check_wake_word():

@@ -26,6 +26,10 @@ Needs a 64 bit Raspberry Pi OS, the Anker speaker with microphone and internet.
 
 The setup installs everything, checks it and starts Jarvis now and at every boot. Run it again after every `git pull`.
 
+**Music on the Anker:** `bash ~/Jarvis/pi/setup_spotify.sh` makes the Pi a Spotify player called "Jarvis" and lets Jarvis
+always play there. It needs Spotify Premium and your own [Soloist API key](https://developer.spotify.com/dashboard/soloist).
+Undo it with `--remove`. Spotify's [Developer Policy](https://developer.spotify.com/policy) does not allow voice control.
+
 | | |
 |---|---|
 | Logs | `sudo journalctl -f _SYSTEMD_USER_UNIT=jarvis.service _SYSTEMD_USER_UNIT=jarvis-stt.service _SYSTEMD_USER_UNIT=jarvis-tts.service` |

@@ -19,6 +19,9 @@ RESOURCE_DIR: Path = BASE_DIR / "src" / "resources"
 SPOTIFY_TOKEN_DIR_PATH = str(RESOURCE_DIR / "spotify_tokens")
 STT_MODEL_PATH = str(BASE_DIR / "models" / "vosk-model-small-en-us-0.15")
 
+# Spotify player of the Raspberry Pi, see pi/setup_spotify.sh
+SOLOIST_PATH = str(Path.home() / ".local" / "bin" / "soloist")
+
 # Config
 env_config_path = lambda env: str(BASE_DIR / f"config/{env}-env.yml")
 
