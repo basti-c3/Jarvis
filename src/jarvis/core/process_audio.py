@@ -7,6 +7,7 @@ from collections import deque
 import shared.stt_config as config
 from jarvis.utils import send_stt_service, send_tts_service
 from jarvis.exceptions import QuitJarvis, SpotifyConnectionError
+from jarvis.core.music_volume import music_volume
 from jarvis.core.play_wakeword_sound import play_wakeword_sound
 from jarvis.core.process_command import record_command
 from shared.paths import JARVIS_AWAKEN_PATH, JARVIS_SHUTDOWN_PATH
@@ -24,6 +25,7 @@ def continuous_processing(test_command=None):
     try:
         _process_audio_queue(test_command)
     finally:
+        music_volume.turn_up()
         # Whatever ended the loop: without this the main thread would wait forever
         stop_event.set()
 
@@ -64,6 +66,7 @@ def _process_audio_queue(test_command=None):
                 print("Wake word detected!")
                 play_wakeword_sound(str(JARVIS_AWAKEN_PATH))
                 is_recording_command = True
+                music_volume.turn_down()
 
                 # How long the assistant audio is (in seconds)
                 ignore_initial_pause_time = config.INITIAL_PAUSE_TIME  # adjust to length of your "Yes?" sound
@@ -86,6 +89,8 @@ def _process_audio_queue(test_command=None):
                 jarvis.say("Sorry Sir, but something went terribly wrong here, please try again.")
 
         if reset_command:
+            if is_recording_command:
+                music_volume.turn_up()
             is_recording_command = False
             ignore_initial_pause_time = 0
             detected_silence_time = 0

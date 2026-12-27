@@ -97,3 +97,25 @@ def test_quit_ends_the_loop_even_if_the_goodbye_fails(run, monkeypatch):
     assert executions == 1
     assert chunks_left > 0
     assert stopped == ["stt", "tts"]
+
+
+@pytest.mark.parametrize("error", [None, ValueError("broken"), SpotifyConnectionError("no device"), QuitJarvis()])
+def test_music_is_quiet_only_during_a_command(run, monkeypatch, error):
+    events = []
+
+    class FakeMusic:
+        def turn_down(self):
+            events.append("down")
+
+        def turn_up(self):
+            events.append("up")
+
+    def action():
+        events.append("command")
+        if error:
+            raise error
+
+    monkeypatch.setattr(process_audio, "music_volume", FakeMusic())
+    run(action)
+    assert events[:3] == ["down", "command", "up"]
+    assert events.count("down") == 1
