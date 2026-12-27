@@ -28,7 +28,7 @@ The setup installs everything, checks it and starts Jarvis now and at every boot
 
 **Music on the Anker:** `bash ~/Jarvis/pi/setup_spotify.sh` makes the Pi a Spotify player called "Jarvis" and lets Jarvis
 always play there. It needs Spotify Premium and your own [Soloist API key](https://developer.spotify.com/dashboard/soloist).
-Undo it with `--remove`. Spotify's [Developer Policy](https://developer.spotify.com/policy) does not allow voice control.
+Undo it with `--remove`.
 
 | | |
 |---|---|
