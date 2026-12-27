@@ -35,6 +35,7 @@ Undo it with `--remove`. Spotify's [Developer Policy](https://developer.spotify.
 | Logs | `sudo journalctl -f _SYSTEMD_USER_UNIT=jarvis.service _SYSTEMD_USER_UNIT=jarvis-stt.service _SYSTEMD_USER_UNIT=jarvis-tts.service` |
 | Restart | `systemctl --user restart jarvis` |
 | Volume | change `JARVIS_VOLUME` (percent) in `~/Jarvis/.env`, works without a restart |
+| Music volume after a start | change `MUSIC_VOLUME` (percent, 20 if not set) in `~/Jarvis/.env`, then `systemctl --user restart jarvis-spotify` |
 | Music while Jarvis listens | change `MUSIC_VOLUME_LISTENING` (percent of the normal volume, 40 if not set) in `~/Jarvis/.env`, works without a restart |
 | Stop | `systemctl --user stop jarvis` |
 | Check | `systemctl --user stop jarvis; cd ~/Jarvis; .venv/bin/python -m jarvis.check` |

@@ -7,10 +7,15 @@ has to mix both. So use PipeWire if it knows the Anker, otherwise the speaker di
 "python -m shared.speaker" waits until PipeWire has found the Anker and prints its name for other programs.
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
+
+import numpy as np
+import soundfile as sf
 
 from shared.Anker import anker
 from shared.utils import Warn, get_volume_factor, play_audio_file
@@ -40,15 +45,27 @@ def find_pipewire_speaker(name_substring="Anker"):
     return None
 
 
+def _play_with_pipewire(file_path, volume):
+    """
+    PipeWire remembers one volume for all sounds with the same role, and "Music" is the default of pw-play. So use an own
+    role, do not restore any volume and put the volume into the sound itself. Then the music cannot change it.
+    """
+    data, rate = sf.read(file_path, dtype="float32")
+    with tempfile.TemporaryDirectory() as directory:
+        sound = os.path.join(directory, "sound.wav")
+        sf.write(sound, np.clip(data * volume, -1.0, 1.0), rate, subtype="PCM_16")
+        subprocess.run(["pw-play", "--target", _pipewire_speaker, "--media-role", "Jarvis", sound],
+                       env={**os.environ, "PIPEWIRE_PROPS": "{ state.restore-props = false }"},
+                       capture_output=True, text=True, timeout=30, check=True)
+
+
 def play_on_speaker(file_path, volume=0.3):
     """Plays a WAV file on the Anker and waits until it is done."""
     global _pipewire_speaker
     _pipewire_speaker = _pipewire_speaker or find_pipewire_speaker()
     if _pipewire_speaker:
-        level = min(1.0, volume * get_volume_factor())
         try:
-            subprocess.run(["pw-play", "--target", _pipewire_speaker, "--volume", f"{level:.3f}", str(file_path)],
-                           capture_output=True, text=True, timeout=30, check=True)
+            _play_with_pipewire(file_path, volume * get_volume_factor())
             return
         except (subprocess.SubprocessError, OSError) as error:
             Warn(f"PipeWire could not play the sound, using the speaker directly: {getattr(error, 'stderr', '') or error}")
