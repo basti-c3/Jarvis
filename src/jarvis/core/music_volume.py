@@ -1,20 +1,15 @@
-"""
-Turns down the music that plays on this machine (pi/setup_spotify.sh) while Jarvis listens and answers.
-
-Changes the volume of the music stream in PipeWire. The volume of the Spotify player itself can be the one of the whole
-speaker, so that Jarvis would become quiet as well.
-"""
-import shutil
+"""Turns down the music of the Spotify player on this machine (pi/setup_spotify.sh) while Jarvis listens and answers."""
+import json
+import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 from dotenv import dotenv_values
 
-from shared.paths import ENV_FILE_PATH
-from shared.speaker import get_pipewire_nodes
+from shared.paths import ENV_FILE_PATH, SOLOIST_PATH
 from shared.utils import Warn
 
-DEFAULT_QUIET_VOLUME = 40  # Percent of the normal volume. The scale is not linear, 10 cannot be heard anymore
+DEFAULT_QUIET_VOLUME = 40  # Percent of the current volume
 
 
 def get_quiet_volume():
@@ -27,29 +22,30 @@ def get_quiet_volume():
         return DEFAULT_QUIET_VOLUME
 
 
-def _wpctl(*args):
-    return subprocess.run(["wpctl", *args], capture_output=True, text=True, timeout=5, check=True).stdout
+def _soloist(*args):
+    return subprocess.run([SOLOIST_PATH, "ctl", *args], capture_output=True, text=True, timeout=5, check=True).stdout
 
 
-def _get_volume(stream):
-    return float(_wpctl("get-volume", stream).split()[1])  # "Volume: 0.40"
-
-
-def _set_volume(stream, volume):
-    _wpctl("set-volume", stream, f"{volume:.2f}")
-
-
-def _find_music_streams():
-    """Everything that is playing except for the sounds of Jarvis himself."""
-    return [str(node_id) for node_id, props in get_pipewire_nodes("Stream/Output/Audio")
-            if not {"pw-play", "pw-cat"} & {props.get("node.name"), props.get("application.name")}]
+def _find(data, key):
+    """The value of a key, wherever it is in the answer of the player."""
+    if isinstance(data, dict):
+        if key in data:
+            return data[key]
+        data = list(data.values())
+    if isinstance(data, list):
+        for value in data:
+            found = _find(value, key)
+            if found is not None:
+                return found
+    return None
 
 
 class MusicVolume:
     def __init__(self):
         # One thread: Jarvis does not have to wait, and turning up never overtakes turning down
         self._worker = ThreadPoolExecutor(max_workers=1)
-        self._turned_down = {}  # Stream: (normal volume, quiet volume)
+        self._normal_volume = None  # Only set while the music is turned down
+        self._quiet_volume = None
 
     def turn_down(self):
         self._run(self._turn_down)
@@ -58,32 +54,33 @@ class MusicVolume:
         self._run(self._turn_up)
 
     def _run(self, action):
-        if shutil.which("wpctl"):
+        if os.path.exists(SOLOIST_PATH):
             self._worker.submit(self._safely, action)
 
     @staticmethod
     def _safely(action):
         try:
             action()
-        except (subprocess.SubprocessError, OSError, ValueError, IndexError) as error:
+        except (subprocess.SubprocessError, OSError, ValueError) as error:
             Warn(f"Could not change the music volume: {getattr(error, 'stderr', '') or error}")
 
     def _turn_down(self):
-        for stream in _find_music_streams():
-            if stream not in self._turned_down:
-                normal = _get_volume(stream)
-                quiet = round(normal * get_quiet_volume() / 100, 2)
-                _set_volume(stream, quiet)
-                self._turned_down[stream] = normal, quiet
+        if self._normal_volume is not None:
+            return
+        state = json.loads(_soloist("now", "--json"))
+        volume = _find(state, "volume")
+        if _find(state, "status") not in ("playing", "buffering") or not volume:
+            return
+        self._quiet_volume = round(volume * get_quiet_volume() / 100)
+        _soloist("volume", str(self._quiet_volume))
+        self._normal_volume = volume
 
     def _turn_up(self):
-        turned_down, self._turned_down = self._turned_down, {}
-        if not turned_down:
+        if self._normal_volume is None:
             return
-        for stream in _find_music_streams():  # The stream can be gone, for example after stopping the music
-            normal, quiet = turned_down.get(stream, (None, None))
-            if normal is not None and abs(_get_volume(stream) - quiet) < 0.015:  # Otherwise the user changed it
-                _set_volume(stream, normal)
+        volume, self._normal_volume = self._normal_volume, None
+        if _find(json.loads(_soloist("now", "--json")), "volume") == self._quiet_volume:  # Otherwise the user changed it
+            _soloist("volume", str(volume))
 
 
 music_volume = MusicVolume()

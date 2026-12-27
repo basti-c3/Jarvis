@@ -1,3 +1,4 @@
+import json
 import subprocess
 from types import SimpleNamespace
 
@@ -8,25 +9,23 @@ from jarvis.core.music_volume import MusicVolume
 
 
 @pytest.fixture
-def pipewire(monkeypatch, tmp_path):
-    """Two sounds are playing: music (7) and a phrase of Jarvis (9)."""
-    state = SimpleNamespace(volumes={"7": 0.9, "9": 1.0}, changes=[], broken=False)
-    names = {"7": "soloist", "9": "pw-play"}
+def player(monkeypatch, tmp_path):
+    """Answers like Soloist."""
+    state = SimpleNamespace(status="playing", volume=40, changes=[], broken=False)
 
     def run(command, **kwargs):
         if state.broken:
-            raise subprocess.CalledProcessError(1, command, stderr="no connection")
-        _, action, stream, *volume = command
-        if action == "set-volume":
-            state.volumes[stream] = float(volume[0])
-            state.changes.append((stream, float(volume[0])))
-        return SimpleNamespace(stdout=f"Volume: {state.volumes[stream]:.2f}\n")
+            raise subprocess.CalledProcessError(2, command, stderr="connection failed")
+        if command[2] == "volume":
+            state.volume = int(command[3])
+            state.changes.append(state.volume)
+        answer = {"type": "playback_state", "status": state.status, "volume": state.volume}
+        return SimpleNamespace(stdout=json.dumps(answer))
 
+    (tmp_path / "soloist").touch()
     monkeypatch.setattr(module, "ENV_FILE_PATH", str(tmp_path / ".env"))
-    monkeypatch.setattr(module.shutil, "which", lambda name: name)
+    monkeypatch.setattr(module, "SOLOIST_PATH", str(tmp_path / "soloist"))
     monkeypatch.setattr(module.subprocess, "run", run)
-    monkeypatch.setattr(module, "get_pipewire_nodes", lambda media_class: [
-        (int(stream), {"node.name": names.get(stream, "soloist")}) for stream in state.volumes])
     return state
 
 
@@ -37,41 +36,42 @@ def use(*steps):
         music._worker.submit(lambda: None).result()  # Wait until it is done
 
 
-def test_only_the_music_is_turned_down_and_up_again(pipewire):
+def test_music_is_turned_down_and_up_again(player):
     use("turn_down", "turn_down", "turn_up", "turn_up")
-    assert pipewire.changes == [("7", 0.36), ("7", 0.9)]
+    assert player.changes == [16, 40]
 
 
-@pytest.mark.parametrize("setting, quiet", [("20", 0.18), ("much", 0.36), ("", 0.36), ("-5", 0)])
-def test_quiet_volume_can_be_set(pipewire, tmp_path, setting, quiet):
+@pytest.mark.parametrize("setting, quiet", [("20", 8), ("much", 16), ("", 16), ("-5", 0)])
+def test_quiet_volume_can_be_set(player, tmp_path, setting, quiet):
     (tmp_path / ".env").write_text(f"MUSIC_VOLUME_LISTENING={setting}\n")
     use("turn_down", "turn_up")
-    assert pipewire.changes == [("7", quiet), ("7", 0.9)]
+    assert player.changes == [quiet, 40]
 
 
-def test_volume_changed_by_the_user_is_kept(pipewire):
-    use("turn_down", lambda: pipewire.volumes.update({"7": 0.5}), "turn_up")
-    assert pipewire.volumes["7"] == 0.5
-
-
-def test_music_that_ended_or_started_meanwhile(pipewire):
-    use("turn_down", lambda: (pipewire.volumes.pop("7"), pipewire.volumes.update({"8": 1.0})), "turn_up")
-    assert pipewire.changes == [("7", 0.36)] and pipewire.volumes["8"] == 1.0
-
-
-def test_no_music(pipewire):
-    del pipewire.volumes["7"]
+@pytest.mark.parametrize("status, volume", [("paused", 40), ("idle", 40), ("playing", 0)])
+def test_nothing_to_turn_down(player, status, volume):
+    player.status, player.volume = status, volume
     use("turn_down", "turn_up")
-    assert pipewire.changes == []
+    assert player.changes == []
 
 
-def test_broken_pipewire_does_not_disturb_jarvis(pipewire):
-    pipewire.broken = True
+def test_volume_changed_by_the_user_is_kept(player):
+    use("turn_down", lambda: setattr(player, "volume", 25), "turn_up")
+    assert player.volume == 25
+
+
+def test_paused_music_gets_its_volume_back(player):
+    use("turn_down", lambda: setattr(player, "status", "paused"), "turn_up")
+    assert player.volume == 40
+
+
+def test_broken_player_does_not_disturb_jarvis(player):
+    player.broken = True
     use("turn_down", "turn_up")
-    assert pipewire.changes == []
+    assert player.changes == []
 
 
-def test_nothing_happens_without_pipewire(pipewire, monkeypatch):
-    monkeypatch.setattr(module.shutil, "which", lambda name: None)
+def test_nothing_happens_without_the_player(player, monkeypatch, tmp_path):
+    monkeypatch.setattr(module, "SOLOIST_PATH", str(tmp_path / "missing"))
     use("turn_down", "turn_up")
-    assert pipewire.changes == []
+    assert player.changes == []
