@@ -18,19 +18,25 @@ from shared.utils import Warn, get_volume_factor, play_audio_file
 _pipewire_speaker = None
 
 
+def get_pipewire_nodes(media_class):
+    """(id, properties) of all PipeWire nodes of the given class. Empty without PipeWire."""
+    if shutil.which("pw-dump") is None:
+        return []
+    try:
+        dump = json.loads(subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=5, check=True).stdout)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return []  # PipeWire is installed, but not running
+    nodes = [(entry.get("id"), (entry.get("info") or {}).get("props") or {}) for entry in dump]
+    return [(node_id, props) for node_id, props in nodes if props.get("media.class") == media_class]
+
+
 def find_pipewire_speaker(name_substring="Anker"):
     """The name PipeWire uses for the speaker, None without PipeWire or without the speaker."""
-    if shutil.which("pw-dump") is None or shutil.which("pw-play") is None:
+    if shutil.which("pw-play") is None:
         return None
-    try:
-        dump = subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=5, check=True).stdout
-        for entry in json.loads(dump):
-            props = (entry.get("info") or {}).get("props") or {}
-            names = f"{props.get('node.name')} {props.get('node.description')}".lower()
-            if props.get("media.class") == "Audio/Sink" and name_substring.lower() in names:
-                return props["node.name"]
-    except (subprocess.SubprocessError, OSError, ValueError):
-        pass  # PipeWire is installed, but not running
+    for _, props in get_pipewire_nodes("Audio/Sink"):
+        if name_substring.lower() in f"{props.get('node.name')} {props.get('node.description')}".lower():
+            return props["node.name"]
     return None
 
 

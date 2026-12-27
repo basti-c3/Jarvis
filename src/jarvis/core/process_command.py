@@ -15,7 +15,7 @@ from jarvis.spotify.SpotifyCommand import SpotifyCommand
 def record_command(audio_buffer: np.array, new_audio_chunk: np.array, detected_silence_time: int, test_command=None):
     audio_buffer = np.concatenate((audio_buffer, new_audio_chunk))
 
-    is_end_of_command = detected_silence_time >= config.RESET_AUDIO_BUFFER_AFTER
+    is_end_of_command = detected_silence_time >= config.COMMAND_END_PAUSE_LENGTH
 
     command_length_exceeded = len(audio_buffer) > config.AUDIO_RATE * config.MAX_COMMAND_LENGTH
     if is_end_of_command or command_length_exceeded:

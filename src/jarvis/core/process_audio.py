@@ -10,6 +10,7 @@ from jarvis.exceptions import QuitJarvis, SpotifyConnectionError
 from jarvis.core.music_volume import music_volume
 from jarvis.core.play_wakeword_sound import play_wakeword_sound
 from jarvis.core.process_command import record_command
+from jarvis.core.silence import SilenceDetector
 from shared.paths import JARVIS_AWAKEN_PATH, JARVIS_SHUTDOWN_PATH
 from jarvis.Jarvis import jarvis
 from shared.speaker import play_on_speaker
@@ -34,6 +35,7 @@ def _process_audio_queue(test_command=None):
     is_recording_command = bool(test_command)
     ignore_initial_pause_time = 0  # Set at keyword detection
     detected_silence_time = 0
+    silence = SilenceDetector()
     command_audio_buffer = np.array([], dtype=np.int16)
     pre_roll_buffer = deque(maxlen=config.PRE_ROLL_SAMPLES)
 
@@ -47,12 +49,13 @@ def _process_audio_queue(test_command=None):
         reset_command = True
         try:
             pre_roll_buffer.extend(audio_chunk)
+            is_silent = silence.is_silent(audio_chunk, compare_to_voice=is_recording_command)
 
             if ignore_initial_pause_time > 0:
                 # Skip counting silence for the initial assistant audio
                 ignore_initial_pause_time -= config.BUFFER_DURATION
                 detected_silence_time = 0
-            elif np.mean(np.abs(audio_chunk)) < config.SILENCE_THRESHOLD:
+            elif is_silent:
                 detected_silence_time += config.BUFFER_DURATION
             else:
                 detected_silence_time = 0
