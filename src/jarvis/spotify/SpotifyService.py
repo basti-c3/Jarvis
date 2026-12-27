@@ -39,7 +39,9 @@ class SpotifyService:
             jarvis.say("Sorry Sir, but I could not find that song.")
             return
 
-        self._play([track['uri']], PlayType.track, play_content_str, shuffle=False)
+        # Without more songs the music would end after this one and there would be nothing to skip to
+        track_uris = [track['uri']] + self.spotify_api.get_more_tracks(track)
+        self._play(track_uris, PlayType.track, play_content_str, shuffle=False)
 
     def play_album(self, album_name, artist_name=None):
         """Play an album."""

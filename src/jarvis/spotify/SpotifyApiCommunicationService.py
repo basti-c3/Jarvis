@@ -285,7 +285,7 @@ class SpotifyApiCommunicationService:
             Warn(f"Failed to get tracks for url {url}: {response.status_code}")
             return None
 
-    def search(self, query, types='track,artist,album,playlist', limit=10):
+    def search(self, query, types='track,artist,album,playlist', limit=10, offset=0):
         """Search for content on Spotify across multiple types."""
         self._ensure_device_connected()
         url = f"{self.base_url}/search"
@@ -293,7 +293,8 @@ class SpotifyApiCommunicationService:
         params = {
             'q': query,
             'type': types,
-            'limit': limit
+            'limit': limit,
+            'offset': offset
         }
 
         response = requests.get(url, headers=headers, params=params, timeout=REQUEST_TIMEOUT)
@@ -318,6 +319,25 @@ class SpotifyApiCommunicationService:
                 print(f"No track found with the name '{query_str}'")
                 return None
         return None
+
+    def get_more_tracks(self, track):
+        """URIs of other songs by the artist of the given track. Empty if there are none or the search fails."""
+        uris = {track['name'].lower(): None}  # Only one version of each song
+        offset = 0
+        try:
+            artist = track['artists'][0]
+            for _ in range(4):  # Spotify only returns a few songs at once
+                results = self.search(f'artist:"{artist["name"]}"', types="track", offset=offset) or {}
+                others = results.get('tracks', {}).get('items', [])
+                if not others:
+                    break
+                offset += len(others)
+                for other in others:
+                    if other and artist['id'] in [a['id'] for a in other['artists']]:  # Not only a similar name
+                        uris.setdefault(other['name'].lower(), other['uri'])
+        except (KeyError, IndexError, requests.RequestException) as error:
+            Warn(f"Could not find more songs: {error}")
+        return [uri for uri in uris.values() if uri]
 
     def search_artist(self, artist_name):
         """Search for an artist by name and return their Spotify ID."""
@@ -374,8 +394,8 @@ class SpotifyApiCommunicationService:
         return None
 
     def play_tracks(self, track_uris, shuffle):
-        """Play a list of track URIs."""
-        self._start_playback({"uris": track_uris}, shuffle)
+        """Play a list of track URIs, always beginning with the first one."""
+        self._start_playback({"uris": track_uris, "offset": {"position": 0}}, shuffle)
 
     def play_context(self, context_uri, shuffle):
         """Play a whole artist, playlist or album by its URI, for example "spotify:artist:<id>"."""
@@ -389,13 +409,13 @@ class SpotifyApiCommunicationService:
 
         url += f"?device_id={self.device_id}"
 
-        # Set shuffle state if specified
-        if shuffle:
-            shuffle_url = f"{self.base_url}/me/player/shuffle?state=true&device_id={self.device_id}"
-            shuffle_response = requests.put(shuffle_url, headers=headers, timeout=REQUEST_TIMEOUT)
-            if shuffle_response.status_code not in [200, 204]:
-                Warn(f"Failed to set shuffle, status: {shuffle_response.status_code}")
-                print_warning_response_json_if_possible(shuffle_response)
+        # Always set it, as the device remembers the state of the last time
+        shuffle_url = (f"{self.base_url}/me/player/shuffle?state={'true' if shuffle else 'false'}"
+                       f"&device_id={self.device_id}")
+        shuffle_response = requests.put(shuffle_url, headers=headers, timeout=REQUEST_TIMEOUT)
+        if shuffle_response.status_code not in [200, 204]:
+            Warn(f"Failed to set shuffle, status: {shuffle_response.status_code}")
+            print_warning_response_json_if_possible(shuffle_response)
 
         # Make the request
         response = requests.put(url, headers=headers, json=body, timeout=REQUEST_TIMEOUT)

@@ -21,17 +21,21 @@ class FakeSpotify:
         self.token_answer = (200, {"access_token": "access", "expires_in": 3600})
         self.play_answer = (204, None)
         self.devices = [{"id": "device", "name": "Speaker", "type": "Speaker", "is_active": True}]
+        self.tracks = [{"uri": f"spotify:track:{number}", "name": name, "artists": [{"name": "Adele", "id": "adele"}]}
+                       for number, name in enumerate(["Hello", "Skyfall", "hello", "Skyfall", "Easy on Me"])]
         self.player = {"is_playing": True, "progress_ms": 500, "device": {"id": "device", "name": "Speaker"}}
 
     def request(self, session, method, url, **kwargs):
         path = urlparse(url).path
         self.requests.append((method.upper(), path, parse_qs(urlparse(url).query), kwargs))
+        offset = (kwargs.get("params") or {}).get("offset", 0)  # Like Spotify, return only a few songs at once
         status, body = {
             "/api/token": self.token_answer,
             "/v1/me/player/devices": (200, {"devices": self.devices}),
             "/v1/me/player": (200, self.player),
             "/v1/search": (200, {"artists": {"items": [{"id": "artist_id"}]},
-                                 "playlists": {"items": [None, {"id": "playlist_id"}]}}),
+                                 "playlists": {"items": [None, {"id": "playlist_id"}]},
+                                 "tracks": {"items": self.tracks[offset:offset + 3]}}),
             "/v1/me/player/shuffle": (204, None),
             "/v1/me/player/play": self.play_answer,
         }[path]  # A KeyError means that Jarvis uses an endpoint that is not expected
@@ -191,3 +195,33 @@ def test_own_player_is_woken_up_if_spotify_forgot_it(spotify, monkeypatch, tmp_p
     spotify.player["device"] = PI
     process_command("play something from adele")
     assert spotify.sent_to("/v1/me/player/play")[0][2] == {"device_id": ["pi"]}
+
+
+def played(spotify):
+    return spotify.sent_to("/v1/me/player/play")[0][3]["json"]
+
+
+def test_song_is_followed_by_others_of_the_artist(spotify, spoken):
+    process_command("play hello by adele")
+    assert played(spotify) == {"uris": ["spotify:track:0", "spotify:track:1", "spotify:track:4"],
+                               "offset": {"position": 0}}
+    assert spotify.sent_to("/v1/me/player/shuffle")[0][2]["state"] == ["false"]
+    assert spoken == ["Certainly, Sir. Playing from Spotify now!"]
+
+
+def test_songs_of_similar_artists_are_not_queued(spotify):
+    spotify.tracks[1]["artists"] = [{"name": "Adela", "id": "adela"}]
+    spotify.tracks[3]["artists"] = [{"name": "Adela", "id": "adela"}]
+    process_command("play hello by adele")
+    assert played(spotify)["uris"] == ["spotify:track:0", "spotify:track:4"]
+
+
+def test_song_is_played_even_without_others(spotify, spoken):
+    spotify.tracks = spotify.tracks[:1]
+    process_command("play hello")
+    assert played(spotify)["uris"] == ["spotify:track:0"]
+
+
+def test_playlist_is_shuffled(spotify):
+    process_command("play some chilling music")
+    assert spotify.sent_to("/v1/me/player/shuffle")[0][2]["state"] == ["true"]

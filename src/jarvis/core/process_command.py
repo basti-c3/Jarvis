@@ -35,6 +35,11 @@ def record_command(audio_buffer: np.array, new_audio_chunk: np.array, detected_s
     return False, audio_buffer
 
 
+def correct_pause(command_str):
+    """The speech recognition often understands "pass", "past" or "poses a music" instead of "pause (the music)"."""
+    return re.sub(r"^(paws|pass|past|pose|poses|poser)(?=( (the|a|this))?( (music|song))?$)", "pause", command_str)
+
+
 def get_switch_state(command_str):
     """
     Returns "on" or "off", whichever is said first, or None. Only whole words count: "one" does not mean "on".
@@ -47,11 +52,14 @@ def process_command(command_str):
     command_str = command_str.lower().strip()
     if not command_str:
         return  # Nothing was said, most likely a false wake word detection
+    command_str = correct_pause(command_str)
     switch_state = get_switch_state(command_str)
 
     if 'play' in command_str \
             or 'stop' in command_str\
+            or 'pause' in command_str \
             or 'continue' in command_str \
+            or 'resume' in command_str \
             or 'skip' in command_str\
             or 'repeat' in command_str:
         spotify_command = SpotifyCommand(command_str=command_str)
@@ -62,9 +70,9 @@ def process_command(command_str):
                                     (command_str.find('play') == -1
                                      or command_str.find(kw) < command_str.find('play')
                                      )
-        if kw_before_play('stop'):
+        if kw_before_play('stop') or kw_before_play('pause'):
             spotify_command.type = SpotifyCommandType.stop
-        elif kw_before_play('continue') or command_str == 'play':
+        elif kw_before_play('continue') or kw_before_play('resume') or command_str == 'play':
             spotify_command.type = SpotifyCommandType.continue_playing
         elif kw_before_play('skip'):
             spotify_command.type = SpotifyCommandType.skip
