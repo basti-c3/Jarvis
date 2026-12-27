@@ -13,6 +13,27 @@ We welcome any and all contributions! Here are some ways you can get started:
 
 
 
+## Raspberry Pi
+Needs a 64 bit Raspberry Pi OS, the Anker speaker with microphone and internet.
+
+1. On the Pi, get the code: `git clone <repository> ~/Jarvis` (or `git pull` in the existing folder)
+2. On your computer, in the Jarvis folder, copy what is not in git, the settings and the recorded phrases:
+   ```
+   scp .env <user>@jarvis.local:Jarvis/.env
+   scp -r data/precalculated_jarvis_audios <user>@jarvis.local:Jarvis/data/
+   ```
+3. On the Pi: `bash ~/Jarvis/pi/setup.sh`
+
+The setup installs everything, checks it and starts Jarvis now and at every boot. Run it again after every `git pull`.
+
+| | |
+|---|---|
+| Logs | `journalctl --user -f -u jarvis -u jarvis-stt -u jarvis-tts` |
+| Restart | `systemctl --user restart jarvis` |
+| Stop | `systemctl --user stop jarvis` |
+| Check | `systemctl --user stop jarvis; cd ~/Jarvis; .venv/bin/python -m jarvis.check` |
+| Spotify login expired | double-click `spotify_login.bat` on your computer |
+
 ## TODOs
 1. Test the following githubs 
    1. [Vosk](https://github.com/alphacep/vosk-api) and [Vosk-link](https://alphacephei.com/vosk/models)

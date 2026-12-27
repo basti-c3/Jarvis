@@ -15,11 +15,8 @@ class SpotifyCommand:
     def extract(self):
         search_str = preprocess_spotify_search_string(self.command_str)  # For example "hello from adele"
 
-        if any(word in search_str for word in self.artist_split_words):  # 'from jarvis.spotify' would be removed already
-            search_str, artist_str = extract_artist_from_search_string(search_str, self.artist_split_words)
-            # "hello from adele" --> ["hello", "adele"]
-            self.search_str = search_str
-            self.artist_str = artist_str
+        # "hello from adele" --> ["hello", "adele"], 'from spotify' would be removed already
+        search_str, self.artist_str = extract_artist_from_search_string(search_str, self.artist_split_words)
 
         if self.artist_str is not None and (
                 search_str == 'something' or search_str == 'some music' or search_str == 'music' or

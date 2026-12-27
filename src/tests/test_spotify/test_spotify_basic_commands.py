@@ -1,25 +1,46 @@
 from unittest.mock import patch
 
+import pytest
+
 from jarvis.core.process_command import process_command
+from jarvis.exceptions import SpotifyConnectionError
+from jarvis.spotify.SpotifyApiCommunicationService import SpotifyApiCommunicationService
 
 
 class TestSpotifyBasicCommand:
     """Pytest-style tests for SpotifyCommand basic commands."""
 
-    def test_stop_playing_track(self):
-        """Tests that stop command trigger Spotify API call."""
-        import spotify.SpotifyService as spotify_api
-        # Get the method object directly from the class
-        method_obj = spotify_api.SpotifyApiCommunicationService.stop
-        with patch.object(spotify_api.SpotifyApiCommunicationService, method_obj.__name__) as mock_stop_track:
-            process_command("Jarvis, stop playing music")
-            mock_stop_track.assert_called_once_with()
+    @pytest.mark.parametrize(
+        "command, method, arguments",
+        [
+            ("Jarvis, stop playing music", "stop", ()),
+            ("Jarvis, skip this song, please", "skip", ()),
+            ("play", "play", ()),
+            ("repeat this song", "repeat_mode", (True,)),
+            ("turn repeat off", "repeat_mode", (False,)),
+            ("turn off repeat", "repeat_mode", (False,)),
+        ]
+    )
+    def test_basic_command(self, command, method, arguments):
+        with patch.object(SpotifyApiCommunicationService, method) as mock_method:
+            process_command(command)
+            mock_method.assert_called_once_with(*arguments)
 
-    def test_skipping_track(self):
-        """Tests that skip command trigger Spotify API call."""
-        import spotify.SpotifyService as spotify_api
-        # Get the method object directly from the class
-        method_obj = spotify_api.SpotifyApiCommunicationService.skip
-        with patch.object(spotify_api.SpotifyApiCommunicationService, method_obj.__name__) as mock_skip_track:
-            process_command("Jarvis, skip this song, please")
-            mock_skip_track.assert_called_once_with()
+
+class TestDeviceSelection:
+    def select(self, devices):
+        api = SpotifyApiCommunicationService()
+        with patch.object(api, "get_available_devices", return_value=devices):
+            api._ensure_device_connected()
+        return api.device_id
+
+    def test_active_device_is_preferred(self):
+        assert self.select([{"id": "a", "is_active": False}, {"id": "b", "is_active": True}]) == "b"
+
+    def test_first_device_without_active_one(self):
+        assert self.select([{"id": None}, {"id": "a", "is_active": False}]) == "a"
+
+    @pytest.mark.parametrize("devices", [None, []])
+    def test_no_device(self, devices):
+        with pytest.raises(SpotifyConnectionError):
+            self.select(devices)

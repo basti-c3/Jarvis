@@ -1,6 +1,9 @@
+import re
+
 import numpy as np
 
 import shared.stt_config as config
+from jarvis.Jarvis import jarvis
 from jarvis.core.transcribe_command import transcribe_command
 from jarvis.mqtt.MqttCommand import MqttCommand
 from jarvis.mqtt.MqttCommandTypes import MqttCommandType
@@ -32,8 +35,19 @@ def record_command(audio_buffer: np.array, new_audio_chunk: np.array, detected_s
     return False, audio_buffer
 
 
+def get_switch_state(command_str):
+    """
+    Returns "on" or "off", whichever is said first, or None. Only whole words count: "one" does not mean "on".
+    """
+    match = re.search(r"\b(on|off)\b", command_str)
+    return match.group(1) if match else None
+
+
 def process_command(command_str):
-    command_str = command_str.lower()
+    command_str = command_str.lower().strip()
+    if not command_str:
+        return  # Nothing was said, most likely a false wake word detection
+    switch_state = get_switch_state(command_str)
 
     if 'play' in command_str \
             or 'stop' in command_str\
@@ -55,7 +69,7 @@ def process_command(command_str):
         elif kw_before_play('skip'):
             spotify_command.type = SpotifyCommandType.skip
         elif kw_before_play('repeat'):
-            if command_str.find('repeat') < command_str.find('off'):
+            if switch_state == 'off':  # "repeat off" as well as "turn off repeat"
                 spotify_command.type = SpotifyCommandType.stop_repeat
             else:
                 spotify_command.type = SpotifyCommandType.repeat
@@ -66,10 +80,10 @@ def process_command(command_str):
 
     elif 'kitchen' in command_str:
         mqtt_command = MqttCommand(command_str=command_str)
-        if 'on' in command_str:
+        if switch_state == 'on':
             mqtt_command.type = MqttCommandType.kitchen_on
             mqtt_command.execute()
-        elif 'off' in command_str:
+        elif switch_state == 'off':
             mqtt_command.type = MqttCommandType.kitchen_off
             mqtt_command.execute()
         else:
@@ -83,15 +97,16 @@ def process_command(command_str):
         mqtt_command = MqttCommand(command_str=command_str)
         mqtt_command.type = MqttCommandType.lights_off
         mqtt_command.execute()
-    elif 'light' in command_str:
+    elif 'light' in command_str and switch_state is not None:
         mqtt_command = MqttCommand(command_str=command_str)
-        if 'on' in command_str:
+        if switch_state == 'on':
             mqtt_command.type = MqttCommandType.lights_on
-            mqtt_command.execute()
-        elif 'off' in command_str:
+        else:
             mqtt_command.type = MqttCommandType.lights_off
-            mqtt_command.execute()
+        mqtt_command.execute()
     elif 'comfortable' in command_str or 'cozy' in command_str:
         mqtt_command = MqttCommand(command_str=command_str)
         mqtt_command.type = MqttCommandType.cozy
         mqtt_command.execute()
+    else:
+        jarvis.say("Sorry Sir, I did not get that, would you mind repeating that, please?")

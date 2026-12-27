@@ -1,0 +1,12 @@
+[Unit]
+Description=Jarvis speech to text
+PartOf=jarvis.service
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=@JARVIS_DIR@
+Environment=PYTHONUNBUFFERED=1 NO_COLOR=1 PYTHONPATH=@JARVIS_DIR@/src
+ExecStart=@JARVIS_DIR@/.venv/bin/python -m stt_service.main
+Restart=on-failure
+RestartSec=10
+

@@ -1,3 +1,4 @@
+import os
 import platform
 
 import numpy as np
@@ -9,12 +10,25 @@ from scipy.signal import resample_poly
 def Warn(message, *args):
     # This prints a warning in red color into the terminal without breaking the code at the point of the warning
     if args:  # Checks if args is not empty
-        print("\033[91m" + str(message) + " " + str(args) + "\033[0m")
+        message = f"{message} {args}"
+    if os.getenv("NO_COLOR"):  # Set for the services, as the color codes make their logs unreadable
+        print(message)
     else:
-        print("\033[91m" + str(message) + "\033[0m")
+        print(f"\033[91m{message}\033[0m")
 
 
 STOP_SIGNAL: str = "protocol suicide"
+
+
+def _raise_device_not_found(kind, devices):
+    names = ", ".join(f"'{dev['name']}'" for dev in devices) or "none"
+    raise RuntimeError(f"No Anker {kind} found! Is it plugged in? Available audio devices: {names}")
+
+
+def rescan_audio_devices():
+    """The list of devices is only read at the start of the program, this reads it again."""
+    sd._terminate()
+    sd._initialize()
 
 
 def find_anker_usb_mic(name_substring="Anker"):
@@ -22,10 +36,9 @@ def find_anker_usb_mic(name_substring="Anker"):
     for i, dev in enumerate(devices):
         if dev['max_input_channels'] > 0 and name_substring.lower() in dev['name'].lower():
             return i, dev['default_samplerate']
-    Warn("No Anker mic found! Is it plugged in?")
-    # Check if running on Windows
     if platform.system() != "Windows":
-        raise RuntimeError("This code only works on Windows. Detected OS: " + platform.system())
+        _raise_device_not_found("mic", devices)
+    Warn("No Anker mic found! Is it plugged in?")
     return 1, 48000
 
 
@@ -34,10 +47,9 @@ def find_anker_usb_speaker(name_substring="Anker"):
     for i, dev in enumerate(devices):
         if dev['max_output_channels'] > 0 and name_substring.lower() in dev['name'].lower():
             return i, dev['default_samplerate']
-    Warn("No Anker speaker found! Is it plugged in?")
-    # Check if running on Windows
     if platform.system() != "Windows":
-        raise RuntimeError("This code only works on Windows. Detected OS: " + platform.system())
+        _raise_device_not_found("speaker", devices)
+    Warn("No Anker speaker found! Is it plugged in?")
     return 3, 48000
 
 

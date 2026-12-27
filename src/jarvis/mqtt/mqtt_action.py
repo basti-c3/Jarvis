@@ -1,5 +1,5 @@
 from jarvis.mqtt.MqttError import MqttError
-from jarvis.mqtt.mqtt_utils import raise_mqtt_response_error
+from jarvis.mqtt.mqtt_utils import report_mqtt_error
 from jarvis.Jarvis import jarvis
 from shared.utils import Warn
 
@@ -18,7 +18,7 @@ def mqtt_action(success_message: str = None):
                         Warn(f"ERROR in jarvis speaking: {str(error)}")
                 return result
             except MqttError as error:
-                raise_mqtt_response_error(error.args[0])
+                report_mqtt_error(error)
 
         return wrapper
 

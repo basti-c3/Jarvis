@@ -1,0 +1,152 @@
+import http.client
+import json
+import socket
+import threading
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+import requests
+
+import jarvis.spotify.SpotifyApiCommunicationService as api_module
+import jarvis.spotify.get_refresh_token_from_authorization as login
+from jarvis.core.process_command import process_command
+from jarvis.spotify.SpotifyApiCommunicationService import SpotifyApiCommunicationService, SpotifyLoginRequiredError
+
+
+class FakeSpotify:
+    """Answers the requests of Jarvis like Spotify and stores them."""
+
+    def __init__(self):
+        self.requests = []
+        self.token_answer = (200, {"access_token": "access", "expires_in": 3600})
+        self.play_answer = (204, None)
+
+    def request(self, session, method, url, **kwargs):
+        path = urlparse(url).path
+        self.requests.append((method.upper(), path, parse_qs(urlparse(url).query), kwargs))
+        status, body = {
+            "/api/token": self.token_answer,
+            "/v1/me/player/devices": (200, {"devices": [
+                {"id": "device", "name": "Speaker", "type": "Speaker", "is_active": True}]}),
+            "/v1/search": (200, {"artists": {"items": [{"id": "artist_id"}]},
+                                 "playlists": {"items": [None, {"id": "playlist_id"}]}}),
+            "/v1/me/player/shuffle": (204, None),
+            "/v1/me/player/play": self.play_answer,
+        }[path]  # A KeyError means that Jarvis uses an endpoint that is not expected
+        response = requests.Response()
+        response.status_code = status
+        response._content = json.dumps(body).encode() if body is not None else b""
+        return response
+
+    def sent_to(self, path):
+        return [request for request in self.requests if request[1] == path]
+
+
+@pytest.fixture
+def env_file(tmp_path, monkeypatch):
+    path = tmp_path / ".env"
+    path.write_text("# comment\nSPOTIFY_REFRESH_TOKEN=old\nMQTT_USER=me\n")
+    monkeypatch.setattr(api_module, "ENV_FILE_PATH", str(path))
+    monkeypatch.setattr(login, "ENV_FILE_PATH", str(path))
+    return path
+
+
+@pytest.fixture
+def spotify(monkeypatch, tmp_path, env_file):
+    fake = FakeSpotify()
+    monkeypatch.setattr(requests.Session, "request", lambda session, method, url, **kw:
+                        fake.request(session, method, url, **kw))
+    monkeypatch.setattr(api_module, "SPOTIFY_TOKEN_DIR_PATH", str(tmp_path / "tokens"))
+    (tmp_path / "tokens").mkdir()
+    monkeypatch.setattr(api_module, "_spotify_api", None)
+    return fake
+
+
+@pytest.mark.parametrize(
+    "command, context_uri",
+    [
+        ("play something from adele", "spotify:artist:artist_id"),
+        ("play playlist rock music", "spotify:playlist:playlist_id"),
+        ("play some chilling music", "spotify:playlist:playlist_id"),
+    ]
+)
+def test_artist_and_playlist_are_played_as_context(spotify, spoken, command, context_uri):
+    process_command(command)
+    (_, _, query, kwargs), = spotify.sent_to("/v1/me/player/play")
+    assert kwargs["json"] == {"context_uri": context_uri}
+    assert query == {"device_id": ["device"]}
+    assert spoken == ["Certainly, Sir. Playing from Spotify now!"]
+
+
+def test_refused_playback_is_reported(spotify, spoken):
+    spotify.play_answer = (403, {"error": {"status": 403, "message": "Premium required"}})
+    process_command("play something from adele")
+    assert len(spoken) == 1
+    assert "I encountered a problem" in spoken[0]
+
+
+def test_replaced_refresh_token_is_stored(spotify, env_file, tmp_path):
+    spotify.token_answer = (200, {"access_token": "access", "expires_in": 3600, "refresh_token": "new"})
+    api = SpotifyApiCommunicationService()
+    assert api.get_access_token() == "access"
+    assert api.refresh_token == "new"
+    content = env_file.read_text()
+    assert "new" in content and "old" not in content
+    assert "# comment" in content and "MQTT_USER=me" in content
+    token_file, = (tmp_path / "tokens").iterdir()
+    assert "refresh_token" not in token_file.read_text()
+
+
+def test_expired_login_tells_what_to_do(spotify):
+    spotify.token_answer = (400, {"error": "invalid_grant"})
+    with pytest.raises(SpotifyLoginRequiredError, match="spotify_login.bat"):
+        SpotifyApiCommunicationService().get_access_token()
+
+
+def test_login_stores_the_refresh_token(spotify, env_file):
+    spotify.token_answer = (200, {"access_token": "access", "refresh_token": "new"})
+    assert login.get_refresh_token_from_authorization("code")
+    assert spotify.requests[0][3]["data"]["redirect_uri"] == "http://127.0.0.1:3000/callback"
+    assert "new" in env_file.read_text()
+
+
+@pytest.mark.parametrize("user_input", ["ABC", " http://127.0.0.1:3000/callback?code=ABC&state=x \n"])
+def test_authorization_code_is_extracted(user_input):
+    assert login.extract_authorization_code(user_input) == "ABC"
+
+
+def test_denied_login():
+    with pytest.raises(ValueError, match="access_denied"):
+        login.extract_authorization_code("http://127.0.0.1:3000/callback?error=access_denied")
+
+
+def test_pasting_the_wrong_link_is_explained():
+    with pytest.raises(ValueError, match="after you accepted"):
+        login.extract_authorization_code("https://accounts.spotify.com/authorize?client_id=x")
+
+
+def test_redirect_of_the_browser_is_caught(monkeypatch):
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    monkeypatch.setattr(login, "spotify_redirect_url", f"http://127.0.0.1:{port}/callback")
+
+    def browse():
+        for path in ("/favicon.ico", "/callback?code=ABC"):
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connection.request("GET", path)
+            connection.getresponse().read()
+
+    answer = login.wait_for_redirect(on_ready=lambda: threading.Thread(target=browse, daemon=True).start())
+    assert login.extract_authorization_code(answer) == "ABC"
+
+
+def test_new_login_is_used_without_restart(spotify, env_file):
+    api = SpotifyApiCommunicationService()
+    spotify.token_answer = (400, {"error": "invalid_grant"})
+    with pytest.raises(SpotifyLoginRequiredError):
+        api.get_access_token()
+    env_file.write_text("SPOTIFY_REFRESH_TOKEN='fresh'\n")
+    spotify.token_answer = (200, {"access_token": "access", "expires_in": 3600})
+    assert api.get_access_token() == "access"
+    assert spotify.requests[-1][3]["data"]["refresh_token"] == "fresh"

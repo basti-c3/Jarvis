@@ -1,27 +1,18 @@
 import numpy as np
-import zmq
 
-from shared.ipc import client
-from jarvis.exceptions import QuitJarvis
+from jarvis.exceptions import SttServiceError
 from jarvis.Jarvis import jarvis
-from shared.utils import Warn, STOP_SIGNAL
+from jarvis.utils import send_stt_service
+from shared.utils import Warn
 
 
 def transcribe_command(audio_buffer: np.ndarray):
     """
-        Send full command audio to STT service and return text
+        Send full command audio to STT service and return text, or None if the service does not answer
     """
-    stt_service_client = client("tcp://127.0.0.1:5555", stream_pattern=zmq.REQ)
     try:
-        stt_service_client.setsockopt(zmq.RCVTIMEO, 3000)
-        stt_service_client.send(audio_buffer.tobytes())
-        return_text = stt_service_client.recv_string()
-        if STOP_SIGNAL in return_text:
-            raise QuitJarvis()
-        return return_text
-    except zmq.error.Again:  # timeout exception
-        # Log a specific error message
-        Warn("ERROR: Speech to text service did not respond within timeout!")
+        return send_stt_service(audio_buffer.tobytes())
+    except SttServiceError as error:
+        Warn(error)
         jarvis.say("Sorry Sir, but the speech service is not responding.")
-    finally:
-        stt_service_client.close()
+        return None

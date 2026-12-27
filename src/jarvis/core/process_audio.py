@@ -6,13 +6,13 @@ from collections import deque
 
 import shared.stt_config as config
 from jarvis.utils import send_stt_service, send_tts_service
-from jarvis.exceptions import *
+from jarvis.exceptions import QuitJarvis, SpotifyConnectionError
 from jarvis.core.play_wakeword_sound import play_wakeword_sound
 from jarvis.core.process_command import record_command
 from shared.paths import JARVIS_AWAKEN_PATH, JARVIS_SHUTDOWN_PATH
 from jarvis.Jarvis import jarvis
 from shared.Anker import anker
-from shared.stop_event import stop_event
+from shared.stop_event import stop_event, quit_requested
 from shared.utils import Warn
 from shared.utils import play_audio_file
 
@@ -22,21 +22,29 @@ def continuous_processing(test_command=None):
         Continuously process audio data from the queue and perform speech recognition
         to detect if a command is coming in.
      """
+    try:
+        _process_audio_queue(test_command)
+    finally:
+        # Whatever ended the loop: without this the main thread would wait forever
+        stop_event.set()
 
-    is_recording_command = False
+
+def _process_audio_queue(test_command=None):
+    is_recording_command = bool(test_command)
     ignore_initial_pause_time = 0  # Set at keyword detection
     detected_silence_time = 0
     command_audio_buffer = np.array([], dtype=np.int16)
     pre_roll_buffer = deque(maxlen=config.PRE_ROLL_SAMPLES)
 
-    if test_command:
-        is_recording_command = True
-
     while not stop_event.is_set():
         try:
-            # Get audio data from the queue
-            audio_queue = jarvis.audio_queue
-            audio_chunk = audio_queue.get(timeout=1)  # Get audio data from the queu
+            audio_chunk = jarvis.audio_queue.get(timeout=1)
+        except queue.Empty:
+            continue
+
+        # Stays True if anything below raises, so that a failed command is dropped instead of being executed again
+        reset_command = True
+        try:
             pre_roll_buffer.extend(audio_chunk)
 
             if ignore_initial_pause_time > 0:
@@ -48,69 +56,55 @@ def continuous_processing(test_command=None):
             else:
                 detected_silence_time = 0
 
-            if not is_recording_command:
-                keyword_index = jarvis.wake_word.process(audio_chunk)
+            if is_recording_command:
+                reset_command, command_audio_buffer = record_command(command_audio_buffer,
+                                                                     audio_chunk.flatten(),
+                                                                     detected_silence_time,
+                                                                     test_command)
+            elif jarvis.wake_word.process(audio_chunk) >= 0:
+                print("Wake word detected!")
+                play_wakeword_sound(str(JARVIS_AWAKEN_PATH))
+                is_recording_command = True
 
-                if keyword_index >= 0:
-                    print("Wake word detected!")
-                    play_wakeword_sound(str(JARVIS_AWAKEN_PATH))
-                    is_recording_command = True
+                # How long the assistant audio is (in seconds)
+                ignore_initial_pause_time = config.INITIAL_PAUSE_TIME  # adjust to length of your "Yes?" sound
 
-                    # How long the assistant audio is (in seconds)
-                    ignore_initial_pause_time = config.INITIAL_PAUSE_TIME  # adjust to length of your "Yes?" sound
-
-                    # Include pre-roll audio
-                    command_audio_buffer = np.fromiter(
-                        pre_roll_buffer, dtype=np.int16
-                    )
-
-                if not is_recording_command and detected_silence_time >= config.RESET_AUDIO_BUFFER_AFTER:
-                    detected_silence_time = 0
-                    pre_roll_buffer.clear()
-                    command_audio_buffer = np.array([], dtype=np.int16)
+                # Include pre-roll audio
+                command_audio_buffer = np.fromiter(pre_roll_buffer, dtype=np.int16)
+                reset_command = False
             else:
-                try:
-                    command_finished, command_audio_buffer = record_command(command_audio_buffer,
-                                                                            audio_chunk.flatten(),
-                                                                            detected_silence_time,
-                                                                            test_command)
-                except QuitJarvis as e:
-                    raise QuitJarvis(e)
-                except SttServiceError as e:
-                    raise SttServiceError(e)
-                except TtsServiceError as e:
-                    raise TtsServiceError(e)
-                except SpotifyConnectionError as e:
-                    raise SpotifyConnectionError(e)
-                except Exception as error:
-                    command_finished = True  # Reset buffers after error to start anew
-                    Warn(str(error))
-                    jarvis.say("Sorry Sir, but something went terribly wrong here, please try again.")
-                finally:
-                    if command_finished:
-                        # Reset buffers and command
-                        is_recording_command = False
-                        pre_roll_buffer.clear()
-                        command_audio_buffer = np.array([], dtype=np.int16)
-        except queue.Empty:
-            continue  # Continue if the queue is empty
+                reset_command = detected_silence_time >= config.RESET_AUDIO_BUFFER_AFTER
         except QuitJarvis:
-            play_audio_file(JARVIS_SHUTDOWN_PATH, anker.anker_speaker_device, anker.audio_speaker_sample_rate)
-            send_stt_service(stop=True)
-            send_tts_service(stop=True)
-            Warn("Jarvis stopped.")
+            _shut_down()
             break
-        except SttServiceError as e:
-            Warn(e)
-            jarvis.say("Sorry Sir, but the speech service is not responding.")
-        except TtsServiceError as e:
-            Warn(e)  # Don't say anything here, as that might create an infinite loop
         except SpotifyConnectionError as e:
             Warn(e)
             jarvis.say("Sorry Sir, but no spotify device was found to play at.")
         except Exception as e:
-            print(f"Error recognizing vosk_model: {e}")
+            Warn(f"Error while processing audio or a command: {e}")
             traceback.print_exc()
-            # Reset buffers and command
+            if is_recording_command:
+                jarvis.say("Sorry Sir, but something went terribly wrong here, please try again.")
+
+        if reset_command:
             is_recording_command = False
+            ignore_initial_pause_time = 0
+            detected_silence_time = 0
+            pre_roll_buffer.clear()
             command_audio_buffer = np.array([], dtype=np.int16)
+
+
+def _shut_down():
+    """Say goodbye and stop both services. One failing step must not prevent the others."""
+    quit_requested.set()
+    steps = (
+        lambda: play_audio_file(JARVIS_SHUTDOWN_PATH, anker.anker_speaker_device, anker.audio_speaker_sample_rate),
+        lambda: send_stt_service(stop=True),
+        lambda: send_tts_service(stop=True),
+    )
+    for step in steps:
+        try:
+            step()
+        except Exception as e:
+            Warn(f"Error while shutting down: {e}")
+    Warn("Jarvis stopped.")
