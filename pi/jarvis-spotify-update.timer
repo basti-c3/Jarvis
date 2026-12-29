@@ -1,0 +1,10 @@
+[Unit]
+Description=Update the Spotify player of Jarvis every week
+
+[Timer]
+OnCalendar=Mon 04:30
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

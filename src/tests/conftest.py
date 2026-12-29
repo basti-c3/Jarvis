@@ -1,0 +1,47 @@
+"""Keeps every test away from the real lights, the Spotify account and the speakers."""
+import os
+
+# Set before any jarvis module is imported. load_dotenv() does not override existing variables.
+os.environ.update({
+    "MQTT_BROKER": "127.0.0.1",
+    "MQTT_PORT": "1",  # Nothing listens here
+    "MQTT_USER": "test",
+    "MQTT_PASSWORD": "test",
+    "SPOTIFY_CLIENT_ID": "test",
+    "SPOTIFY_CLIENT_SECRET": "test",
+    "SPOTIFY_REFRESH_TOKEN": "test",
+})
+
+import pytest
+import requests
+
+import jarvis.Jarvis
+import jarvis.spotify.SpotifyApiCommunicationService as spotify_api_module
+
+
+class Spoken(list):
+    def is_one_of(self, variants, **values):
+        """Whether exactly one thing was said, which is one of the variants."""
+        return len(self) == 1 and self[0] in [variant.format(**values) for variant in variants]
+
+
+@pytest.fixture(autouse=True)
+def spoken(monkeypatch):
+    """Collects everything Jarvis says instead of playing it."""
+    texts = Spoken()
+    monkeypatch.setattr(jarvis.Jarvis, "send_tts_service", texts.append)
+    return texts
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def refuse(self, method, url, **kwargs):
+        raise AssertionError(f"Test tried to access the network: {method} {url}")
+
+    monkeypatch.setattr(requests.Session, "request", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_env_file(monkeypatch, tmp_path):
+    """The real .env contains the Spotify login, which Jarvis reads and can also replace."""
+    monkeypatch.setattr(spotify_api_module, "ENV_FILE_PATH", str(tmp_path / "missing.env"))

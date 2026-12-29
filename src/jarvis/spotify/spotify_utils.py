@@ -1,3 +1,10 @@
+from requests import Response
+
+from jarvis import replies
+from jarvis.Jarvis import jarvis
+from shared.utils import Warn
+
+
 def preprocess_spotify_search_string(command_str):
     """
     Input:  "play hello from adele on spotify" / "play hello from adele"
@@ -35,7 +42,7 @@ def extract_artist_from_search_string(search_str: str, split_words: list[str]):
     # Find the rightmost occurrence of any split word
     last_pos = -1
     latest_split_word = None
-    for word in split_words:
+    for word in white_spaced_split_words:  # With spaces, as "baby" or "toby" are no split words
         pos = search_str.rfind(word)
         if pos > last_pos:
             last_pos = pos
@@ -51,3 +58,16 @@ def extract_artist_from_search_string(search_str: str, split_words: list[str]):
 
 def normalize_whitespacing(search_str):
     return ' '.join([word for word in search_str.split(' ') if word])
+
+
+def print_warning_response_json_if_possible(response: Response):
+    try:
+        Warn(response.json())
+    except Exception:  # If not possible to convert response to json, don't print it
+        pass
+
+
+def raise_spotify_response_error(error_response: Response):
+    Warn(f"Spotify: Failed to play , status: {error_response.status_code} {error_response.reason}")
+    print_warning_response_json_if_possible(error_response)
+    jarvis.say(replies.SPOTIFY_FAILED)

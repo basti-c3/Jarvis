@@ -1,0 +1,6 @@
+[Unit]
+Description=Update the Spotify player of Jarvis
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash @JARVIS_DIR@/pi/update_soloist.sh

@@ -1,0 +1,15 @@
+import os
+
+from jarvis import replies
+from jarvis.Jarvis import jarvis
+from shared.utils import Warn
+
+MQTT_BROKER = os.getenv('MQTT_BROKER')  # Replace with your Mosquitto broker IP
+MQTT_PORT = int(os.getenv('MQTT_PORT') or 1883)  # Default MQTT port
+MQTT_USER = os.getenv('MQTT_USER')  # MQTT username (if set)
+MQTT_PASSWORD = os.getenv('MQTT_PASSWORD')  # MQTT password
+
+
+def report_mqtt_error(error):
+    Warn(f"Mqtt: Failed to execute the command: {error}")
+    jarvis.say(replies.DEVICE_FAILED)

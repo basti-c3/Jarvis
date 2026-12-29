@@ -1,0 +1,27 @@
+# Core
+pyzmq
+paho-mqtt
+python-dotenv
+PyYAML
+vosk
+pvporcupine
+sounddevice
+soundfile
+
+# TTS
+torch==2.1.2
+torchaudio==2.1.2
+torchvision==0.16.2
+tts==0.22.0
+transformers==4.39.3
+librosa
+mutagen
+pydub
+coqpit
+
+# NLP
+spacy
+nltk
+gruut
+num2words
+inflect

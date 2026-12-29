@@ -1,15 +1,24 @@
 from unittest.mock import patch
-from speech_to_text.process_command import process_command
+
+import pytest
+
+from jarvis.core.process_command import process_command
+from jarvis.spotify.SpotifyService import SpotifyService
 
 
 class TestProcessingCommand:
     """Tests for verifying song recognition and Spotify command handling."""
 
-    def test_play_track_variants(self):
+    @pytest.mark.parametrize(
+        "command, track, artist",
+        [
+            ("Jarvis, play waka waka from shakira", "waka waka", "shakira"),
+            ("play baby one more time", "baby one more time", None),
+            ("play hello by toby", "hello", "toby"),
+        ]
+    )
+    def test_play_track_with_artist(self, command, track, artist):
         """Tests that recognized play commands trigger Spotify API call."""
-        import spotify.SpotifyAPI as spotify_api
-        # Get the method object directly from the class
-        method_obj = spotify_api.SpotifyAPI.play_track
-        with patch.object(spotify_api.SpotifyAPI, method_obj.__name__) as mock_play_track:
-            process_command("Jarvis, play waka waka from shakira")
-            mock_play_track.assert_called_once_with("waka waka", "shakira")
+        with patch.object(SpotifyService, "play_track") as mock_play_track:
+            process_command(command)
+            mock_play_track.assert_called_once_with(track, artist)

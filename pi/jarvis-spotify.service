@@ -1,0 +1,12 @@
+[Unit]
+Description=Spotify player of Jarvis
+After=wireplumber.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/env bash @JARVIS_DIR@/pi/start_spotify_player.sh "@DEVICE_NAME@"
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target
