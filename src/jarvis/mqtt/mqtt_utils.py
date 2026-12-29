@@ -1,5 +1,6 @@
 import os
 
+from jarvis import replies
 from jarvis.Jarvis import jarvis
 from shared.utils import Warn
 
@@ -11,5 +12,4 @@ MQTT_PASSWORD = os.getenv('MQTT_PASSWORD')  # MQTT password
 
 def report_mqtt_error(error):
     Warn(f"Mqtt: Failed to execute the command: {error}")
-    jarvis.say(
-        "Sorry, Sir. I encountered a problem executing the requested command to the MQTT devices. The response was not as expected.")
+    jarvis.say(replies.DEVICE_FAILED)

@@ -1,9 +1,15 @@
-from jarvis.commands import DEVICE_ANSWER, DEVICES, SCENES
+import re
+import threading
+
+from jarvis import replies
+from jarvis.commands import BULBS, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, SCENES
+from jarvis.core.music_volume import music_volume
 from jarvis.Jarvis import jarvis
 from jarvis.mqtt.MqttBulb import MqttBulb
 from jarvis.mqtt.MqttDevice import MqttDevice
 from jarvis.mqtt.MqttError import MqttError
 from jarvis.mqtt.mqtt_utils import report_mqtt_error
+from jarvis.spotify.SpotifyService import spotify_service
 
 
 def _is_said(trigger, command_str, switch_state):
@@ -11,6 +17,29 @@ def _is_said(trigger, command_str, switch_state):
         word, state = trigger
         return word in command_str and switch_state == state
     return trigger in command_str
+
+
+NUMBERS = {word: number for number, word in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen "
+    "eighteen nineteen".split())}
+NUMBERS.update({word: 10 * number for number, word in enumerate(
+    "twenty thirty forty fifty sixty seventy eighty ninety hundred".split(), 2)})
+
+
+def get_percent(command_str):
+    """'lights to twenty five percent' --> 25. None without a percentage."""
+    words = re.findall(r"\w+", command_str.replace("%", " percent"))
+    if "percent" not in words:
+        return None
+    before = words[:words.index("percent")]
+    if before and before[-1].isdigit():
+        return min(int(before[-1]), 100)
+    if not before or before[-1] not in NUMBERS:
+        return None
+    number = NUMBERS[before[-1]]
+    if number < 10 and len(before) > 1 and 20 <= NUMBERS.get(before[-2], 0) <= 90:
+        number += NUMBERS[before[-2]]
+    return number
 
 
 class MqttService:
@@ -22,37 +51,79 @@ class MqttService:
 
     def execute(self, command_str, switch_state):
         """Executes the command if it is about a device or a scene. Returns whether it is."""
+        action = self.find_action(command_str, switch_state)
+        if action is None:
+            return False
+        action()
+        return True
+
+    def find_action(self, command_str, switch_state):
+        """A function that executes the command, or None if it is not about a device or a scene."""
         for name, device in DEVICES.items():
             if any(word in command_str for word in device.say):
-                self._run(lambda: self._switch_device(name, switch_state), DEVICE_ANSWER)
-                return True
+                return lambda: self._run(lambda: self._switch_device(name, switch_state), replies.DEVICE)
+        change = next((change for change in LIGHT_CHANGES
+                       if any(re.search(rf"\b{word}\b", command_str) for word in change.say)), None)
+        if re.search(r"\boff\b", command_str) and not any(word in command_str for word in LIGHT_EFFECTS):
+            change = None  # "Turn off the red light"
+        percent = get_percent(command_str)
+        if percent is not None and not re.search(r"\b(volume|music)\b", command_str):
+            color = [step for step in change.send if not step[0].startswith("Dimmer")] if change else []
+            return lambda: self._run(lambda: self._send_to_bulbs(color + [("Dimmer", percent)]),
+                                     replies.BRIGHTNESS, percent=percent)
+        if change:
+            return lambda: self._run(lambda: self._send_to_bulbs(change.send), change.answer)
         for scene in SCENES:
             if any(_is_said(trigger, command_str, switch_state) for trigger in scene.say):
-                self._run(lambda: self._set_scene(scene), scene.answer)
-                return True
-        return False
+                return lambda: self._run_scene(scene)
+        return None
+
+    def _run_scene(self, scene):
+        if scene.stops_music:  # At the same time, as finding the player can take a while
+            threading.Thread(target=spotify_service.pause_silently, daemon=True).start()
+        self._run(lambda: self._set_scene(scene), scene.answer)
+        if scene.music:
+            self._play_music(scene)
 
     @staticmethod
-    def _run(action, answer):
+    def _run(action, answer, **values):
         try:
             action()
         except MqttError as error:
             report_mqtt_error(error)
         else:
-            jarvis.say(answer)
+            jarvis.say(answer, **values)
+
+    @staticmethod
+    def _play_music(scene):
+        def set_volume():
+            if scene.music_volume is not None:
+                print(f"Music volume of the scene: {music_volume.change(lambda volume: scene.music_volume)}")
+
+        set_volume()  # Before the music starts, so that it is not too loud
+        try:
+            spotify_service.play_link(scene.music)
+        finally:
+            set_volume()  # Starting the music can change the volume of the player
 
     def _switch_device(self, name, switch_state):
         device = self.devices[name]
         {"on": device.turn_on, "off": device.turn_off, None: device.toggle}[switch_state]()
+
+    def _send_to_bulbs(self, commands):
+        for number, name in enumerate(BULBS):
+            start = number * 256 // len(BULBS)  # Of an effect, so that the bulbs have different colors
+            for command, value in commands:
+                self.devices[name].send_command(command, str(value).format(start=start))
 
     def _set_scene(self, scene):
         for name in scene.off:
             self.devices[name].turn_off()
         for name in scene.on:
             device = self.devices[name]
-            device.turn_on()
             if isinstance(device, MqttBulb):
-                device.lights_to_normal()
+                device.set_light(scene.brightness, scene.warmth)  # Before turning on, so that it is never too bright
+            device.turn_on()
 
 
 mqtt_service = MqttService()

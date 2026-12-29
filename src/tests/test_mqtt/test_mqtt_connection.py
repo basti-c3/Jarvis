@@ -4,10 +4,12 @@ import time
 
 import pytest
 
+from jarvis import replies
 from jarvis.mqtt import MqttDevice as device_module
 from jarvis.mqtt.MqttBulb import MqttBulb
 from jarvis.mqtt.MqttError import MqttError
 from jarvis.mqtt.MqttService import mqtt_service
+from jarvis.spotify.SpotifyService import spotify_service
 
 
 def wait_until(condition, timeout=10):
@@ -63,10 +65,10 @@ def bulb(broker):
     device.client.loop_stop()
 
 
-def test_no_success_message_without_broker(spoken):
+def test_no_success_message_without_broker(spoken, monkeypatch):
+    monkeypatch.setattr(spotify_service, "pause_silently", lambda: None)
     assert mqtt_service.execute("good night", None)
-    assert len(spoken) == 1
-    assert "I encountered a problem" in spoken[0]
+    assert spoken.is_one_of(replies.DEVICE_FAILED)
 
 
 def test_connects_when_broker_starts_later(broker, bulb):
@@ -85,5 +87,5 @@ def test_reconnects_after_connection_loss(broker, bulb):
     broker.connection.shutdown(socket.SHUT_RDWR)
     assert wait_until(lambda: not bulb.client.is_connected())
     assert wait_until(bulb.client.is_connected)
-    bulb.lights_to_normal()
-    assert wait_until(lambda: b"cmnd/test_bulb/Channel550" in broker.received)
+    bulb.set_light(100, 327)
+    assert wait_until(lambda: b"cmnd/test_bulb/Dimmer100" in broker.received)

@@ -9,6 +9,7 @@ import requests
 
 import jarvis.spotify.SpotifyApiCommunicationService as api_module
 import jarvis.spotify.get_refresh_token_from_authorization as login
+from jarvis import replies
 from jarvis.core.process_command import process_command
 from jarvis.spotify.SpotifyApiCommunicationService import SpotifyApiCommunicationService, SpotifyLoginRequiredError
 
@@ -67,31 +68,31 @@ def spotify(monkeypatch, tmp_path, env_file):
     monkeypatch.setattr(api_module, "_spotify_api", None)
     monkeypatch.setattr(api_module.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(api_module, "START_TIMEOUT", 0)
+    monkeypatch.setattr(api_module, "TRACKS_PER_SEARCH", 3)
     monkeypatch.delenv("SPOTIFY_DEVICE", raising=False)
     return fake
 
 
 @pytest.mark.parametrize(
-    "command, context_uri, answer",
+    "command, context_uri, answer, name",
     [
-        ("play something from adele", "spotify:artist:artist_id", "Playing music by adele."),
-        ("play playlist rock music", "spotify:playlist:playlist_id", "Playing the playlist rock music."),
-        ("play some chilling music", "spotify:playlist:playlist_id", "Playing the playlist chilling."),
+        ("play something from adele", "spotify:artist:artist_id", replies.PLAY_ARTIST, "adele"),
+        ("play playlist rock music", "spotify:playlist:playlist_id", replies.PLAY_PLAYLIST, "rock music"),
+        ("play some chilling music", "spotify:playlist:playlist_id", replies.PLAY_PLAYLIST, "chilling"),
     ]
 )
-def test_artist_and_playlist_are_played_as_context(spotify, spoken, command, context_uri, answer):
+def test_artist_and_playlist_are_played_as_context(spotify, spoken, command, context_uri, answer, name):
     process_command(command)
     (_, _, query, kwargs), = spotify.sent_to("/v1/me/player/play")
     assert kwargs["json"] == {"context_uri": context_uri}
     assert query == {"device_id": ["device"]}
-    assert spoken == [f"Certainly, Sir. {answer}"]
+    assert spoken.is_one_of(answer, name=name)
 
 
 def test_refused_playback_is_reported(spotify, spoken):
     spotify.play_answer = (403, {"error": {"status": 403, "message": "Premium required"}})
     process_command("play something from adele")
-    assert len(spoken) == 1
-    assert "I encountered a problem" in spoken[0]
+    assert spoken.is_one_of(replies.SPOTIFY_FAILED)
 
 
 def test_replaced_refresh_token_is_stored(spotify, env_file, tmp_path):
@@ -167,7 +168,7 @@ PI = {"id": "pi", "name": "Jarvis", "type": "Speaker", "is_active": False}
 def test_music_that_does_not_start_is_reported(spotify, spoken):
     spotify.player["is_playing"] = False
     process_command("play something from adele")
-    assert spoken == ["I apologize, but something went wrong when trying to play something from Spotify."]
+    assert spoken.is_one_of(replies.PLAY_FAILED)
 
 
 def test_configured_device_is_preferred_over_the_active_one(spotify, spoken, monkeypatch):
@@ -176,7 +177,7 @@ def test_configured_device_is_preferred_over_the_active_one(spotify, spoken, mon
     spotify.player["device"] = PI
     process_command("play something from adele")
     assert spotify.sent_to("/v1/me/player/play")[0][2] == {"device_id": ["pi"]}
-    assert spoken == ["Certainly, Sir. Playing music by adele."]
+    assert spoken.is_one_of(replies.PLAY_ARTIST, name="adele")
 
 
 def test_never_plays_elsewhere_if_the_configured_device_is_missing(spotify, monkeypatch, tmp_path):
@@ -206,20 +207,20 @@ def test_song_is_followed_by_others_of_the_artist(spotify, spoken):
     assert played(spotify) == {"uris": ["spotify:track:0", "spotify:track:1", "spotify:track:4"],
                                "offset": {"position": 0}}
     assert spotify.sent_to("/v1/me/player/shuffle")[0][2]["state"] == ["false"]
-    assert spoken == ["Certainly, Sir. Playing Hello by Adele."]
+    assert spoken.is_one_of(replies.PLAY_SONG, name="Hello by Adele")
 
 
 def test_song_that_cannot_be_pronounced_is_played(spotify, spoken):
     spotify.tracks[0]["name"] = "夜に駆ける"
     process_command("play hello by adele")
     assert played(spotify)["uris"][0] == "spotify:track:0"
-    assert spoken == ["Certainly, Sir. Playing your song."]
+    assert spoken.is_one_of(replies.PLAY_SONG, name="your song")
 
 
 def test_missing_song_is_named(spotify, spoken):
     spotify.tracks = []
     process_command("play hello by adele")
-    assert spoken == ["Sorry Sir, but I could not find the song hello by adele."]
+    assert spoken.is_one_of(replies.NOT_FOUND, name="hello by adele")
 
 
 def test_songs_of_similar_artists_are_not_queued(spotify):
@@ -238,3 +239,61 @@ def test_song_is_played_even_without_others(spotify, spoken):
 def test_playlist_is_shuffled(spotify):
     process_command("play some chilling music")
     assert spotify.sent_to("/v1/me/player/shuffle")[0][2]["state"] == ["true"]
+
+
+@pytest.mark.parametrize("failures, start_timeout", [(1, 60), (1000, -1)])
+def test_lost_connection_after_the_start_is_no_error(spotify, spoken, monkeypatch, failures, start_timeout):
+    """The music already plays then. A short dropout is tried again, a long one is ignored."""
+    monkeypatch.setattr(api_module, "START_TIMEOUT", start_timeout)
+    checks = []
+
+    def request(session, method, url, **kwargs):
+        if urlparse(url).path == "/v1/me/player":
+            checks.append(url)
+            if len(checks) <= failures:
+                raise requests.exceptions.ReadTimeout("no answer")
+        return spotify.request(session, method, url, **kwargs)
+
+    monkeypatch.setattr(requests.Session, "request", request)
+    process_command("play something from adele")
+    assert spoken.is_one_of(replies.PLAY_ARTIST, name="adele")
+    assert len(checks) == (2 if failures == 1 else 1)
+
+
+def test_connection_is_kept_only_during_a_command(spotify, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(api_module.time, "monotonic", lambda: now[0])
+    api = SpotifyApiCommunicationService()
+    first = api._http
+    now[0] += 5
+    assert api._http is first
+    now[0] += api_module.CONNECTION_REUSE_SECONDS + 1
+    assert api._http is not first
+
+
+def test_one_failed_search_keeps_the_other_songs(spotify, monkeypatch):
+    def request(session, method, url, **kwargs):
+        if (kwargs.get("params") or {}).get("offset"):
+            raise requests.exceptions.ReadTimeout("no answer")
+        return spotify.request(session, method, url, **kwargs)
+
+    monkeypatch.setattr(requests.Session, "request", request)
+    songs = SpotifyApiCommunicationService().get_more_tracks({"name": "Other", "artists": [{"name": "Adele", "id": "adele"}]})
+    assert songs == ["spotify:track:0", "spotify:track:1"]
+
+
+def test_prepared_command_does_not_search_the_device_again(spotify):
+    from jarvis.spotify.SpotifyService import SpotifyService
+    service = SpotifyService()
+    assert not service.is_prepared()
+    service.prepare()
+    assert service.is_prepared()
+    service.play_artist("adele")
+    assert len(spotify.sent_to("/v1/me/player/devices")) == 1
+
+
+def test_failed_preparation_is_silent(spotify, spoken):
+    from jarvis.spotify.SpotifyService import SpotifyService
+    spotify.devices = []
+    SpotifyService().prepare()
+    assert spoken == []

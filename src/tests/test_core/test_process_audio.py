@@ -1,9 +1,10 @@
 import numpy as np
 import pytest
+import requests
 
 import jarvis.core.process_audio as process_audio
-import jarvis.core.process_command as process_command
 import shared.stt_config as config
+from jarvis import replies
 from jarvis.Jarvis import jarvis as assistant
 from jarvis.exceptions import QuitJarvis, SpotifyConnectionError
 from shared.stop_event import stop_event
@@ -24,11 +25,27 @@ class FakeWakeWord:
         return 0 if self.count in self.detect_at else -1
 
 
+class FakeRecorder:
+    """Ends every command after 20 chunks."""
+
+    def __init__(self, audio=None, test_command=None):
+        self.count = 0
+
+    def add(self, audio_chunk, silence_time):
+        self.count += 1
+        return self.count == 20
+
+    def finish(self):
+        return "play hello"
+
+    def close(self):
+        pass
+
+
 @pytest.fixture
 def run(monkeypatch):
     """Runs the loop on silent chunks. Returns how often the command was executed."""
-    monkeypatch.setattr(process_audio, "play_wakeword_sound", lambda path: None)
-    monkeypatch.setattr(process_audio, "send_stt_service", lambda **kwargs: None)
+    monkeypatch.setattr(process_audio, "stop_stt_service", lambda: None)
     monkeypatch.setattr(process_audio, "send_tts_service", lambda **kwargs: None)
 
     def _run(action, commands=3, detect_at=(0,)):
@@ -50,8 +67,8 @@ def run(monkeypatch):
         stop_event.clear()
         monkeypatch.setattr(assistant, "_wake_word", FakeWakeWord(detect_at))
         monkeypatch.setattr(assistant, "_audio_queue", Queue())
-        monkeypatch.setattr(process_command, "transcribe_command", lambda audio: "play hello")
-        monkeypatch.setattr(process_command, "process_command", execute)
+        monkeypatch.setattr(process_audio, "CommandRecorder", FakeRecorder)
+        monkeypatch.setattr(process_audio, "process_command", execute)
         process_audio.continuous_processing()
         assert stop_event.is_set()
         return len(executed), len(chunks)
@@ -74,6 +91,11 @@ def test_failed_command_is_executed_only_once(run, spoken, error):
     assert len(spoken) == 1
 
 
+def test_says_that_the_internet_is_the_problem(run, spoken):
+    run(raising(requests.exceptions.ReadTimeout("no answer")))
+    assert spoken.is_one_of(replies.NO_INTERNET)
+
+
 def test_successful_command_is_executed_only_once(run):
     assert run(lambda: None)[0] == 1
 
@@ -90,7 +112,7 @@ def test_quit_ends_the_loop_even_if_the_goodbye_fails(run, monkeypatch):
         raise RuntimeError("no speaker")
 
     monkeypatch.setattr(assistant, "say", fail)
-    monkeypatch.setattr(process_audio, "send_stt_service", lambda stop: stopped.append("stt"))
+    monkeypatch.setattr(process_audio, "stop_stt_service", lambda: stopped.append("stt"))
     monkeypatch.setattr(process_audio, "send_tts_service", lambda stop: stopped.append("tts"))
     executions, chunks_left = run(raising(QuitJarvis()))
     assert executions == 1
