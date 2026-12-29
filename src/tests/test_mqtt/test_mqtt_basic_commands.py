@@ -1,5 +1,6 @@
 import pytest
 
+import jarvis.mqtt.MqttService as mqtt_module
 from jarvis.commands import BULBS, DEVICE_ANSWER, DEVICES, LIGHT_CHANGES, LIGHTS, SCENES
 from jarvis.core.process_command import process_command
 from jarvis.mqtt.MqttDevice import MqttDevice
@@ -9,6 +10,14 @@ from jarvis.spotify.SpotifyService import SpotifyService
 MORNING = {"bulb_1": "ON", "bulb_2": "ON", "bulb_3": "ON", "plug_lichterkette_1": "OFF", "plug_lampe_2": "OFF"}
 NIGHT = {topic: "OFF" for topic in MORNING}
 COZY = {"bulb_1": "OFF", "bulb_2": "OFF", "bulb_3": "OFF", "plug_lichterkette_1": "ON", "plug_lampe_2": "ON"}
+
+
+@pytest.fixture(autouse=True)
+def played(monkeypatch):
+    """The music started by a scene. Always active, so that no test plays real music."""
+    links = []
+    monkeypatch.setattr(SpotifyService, "play_link", lambda self, link: links.append(link))
+    return links
 
 
 @pytest.fixture
@@ -39,8 +48,9 @@ def switched(monkeypatch):
         ("kitchen", {"plug_kueche_4": "TOGGLE"}, DEVICE_ANSWER),
     ]
 )
-def test_command_switches_the_right_devices(switched, spoken, command, expected, answer):
+def test_command_switches_the_right_devices(switched, spoken, played, command, expected, answer):
     process_command(command)
+    assert len(played) == (1 if expected is COZY else 0)
     assert switched == expected
     assert spoken == [answer]
 
@@ -120,6 +130,20 @@ def test_music_commands_do_not_change_the_light(sent, monkeypatch, command, meth
     assert called == [method] and sent == []
 
 
+@pytest.mark.parametrize("is_volume_known, expected", [(True, ["25", "music"]), (False, ["25", "music", "25"])])
+def test_cozy_music_is_quiet(switched, monkeypatch, is_volume_known, expected):
+    events = []
+
+    def change(get_new_volume):
+        events.append(str(get_new_volume(80)))
+        return 25 if is_volume_known else None
+
+    monkeypatch.setattr(mqtt_module.music_volume, "change", change)
+    monkeypatch.setattr(SpotifyService, "play_link", lambda self, link: events.append("music"))
+    process_command("make it cozy")
+    assert events == expected
+
+
 def test_normal_light_after_a_dark_one(switched, monkeypatch):
     values = {}
     monkeypatch.setattr(MqttDevice, "send_command", lambda device, command, payload: values.update({command: payload}))
@@ -160,6 +184,8 @@ def test_list_has_no_mistakes():
     for scene in SCENES:
         assert set(scene.on + scene.off) <= set(DEVICES), scene.say
         assert not set(scene.on) & set(scene.off), scene.say
+        assert scene.music is None or scene.music.startswith("https://open.spotify.com/"), scene.say
+        assert scene.music_volume is None or 0 <= scene.music_volume <= 100, scene.say
         assert 1 <= scene.brightness <= 100 and 153 <= scene.warmth <= 500, scene.say
     assert all(change.answer and change.send for change in LIGHT_CHANGES)
     assert set(BULBS) <= set(LIGHTS)

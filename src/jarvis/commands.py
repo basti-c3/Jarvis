@@ -29,6 +29,8 @@ class Scene:
     off: tuple = ()
     brightness: int = 100  # Of the bulbs it turns on, in percent
     warmth: int = 327  # From 153 (cold white) to 500 (warm white)
+    music: str = None  # Link of a Spotify playlist, album or artist (Share > Copy link), played in random order
+    music_volume: int = None  # In percent. Without it the volume stays as it is
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,8 @@ SCENES = [
           answer="Turning off the lights. Good night, Sir!"),
     Scene(say=("comfortable", "cozy"),
           on=("fairy lights", "lamp"), off=BULBS,
+          music="https://open.spotify.com/playlist/5aFhzstqyUPMzW733NVvlG",  # Ludovico Einaudi Best Of
+          music_volume=25,
           answer="Enjoy a comfortable evening!"),
 ]
 

@@ -73,6 +73,11 @@ class SpotifyService:
 
         self._play_context(f"spotify:playlist:{playlist_id}", f"Certainly, Sir. Playing the playlist {playlist_name}.")
 
+    def play_link(self, link):
+        """Play a playlist, album or artist by its Spotify link, without saying anything if it works."""
+        kind, spotify_id = link.split("?")[0].rstrip("/").split("/")[-2:]
+        self._play_context(f"spotify:{kind}:{spotify_id}")
+
     @staticmethod
     def _with_artist(name, artist_name):
         return f"{name} by {artist_name}" if artist_name else name
@@ -84,10 +89,11 @@ class SpotifyService:
         jarvis.say(answer)
 
     @spotify_action()
-    def _play_context(self, context_uri, answer):
+    def _play_context(self, context_uri, answer=None):
         """Play a whole artist or playlist in random order."""
         self.spotify_api.play_context(context_uri, shuffle=True)
-        jarvis.say(answer)
+        if answer:
+            jarvis.say(answer)
 
     @spotify_action("Of course, Sir!")
     def stop_playing(self):

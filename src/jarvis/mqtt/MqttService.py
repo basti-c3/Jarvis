@@ -1,11 +1,13 @@
 import re
 
 from jarvis.commands import BRIGHTNESS_ANSWER, BULBS, DEVICE_ANSWER, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, SCENES
+from jarvis.core.music_volume import music_volume
 from jarvis.Jarvis import jarvis
 from jarvis.mqtt.MqttBulb import MqttBulb
 from jarvis.mqtt.MqttDevice import MqttDevice
 from jarvis.mqtt.MqttError import MqttError
 from jarvis.mqtt.mqtt_utils import report_mqtt_error
+from jarvis.spotify.SpotifyService import spotify_service
 
 
 def _is_said(trigger, command_str, switch_state):
@@ -66,6 +68,8 @@ class MqttService:
         for scene in SCENES:
             if any(_is_said(trigger, command_str, switch_state) for trigger in scene.say):
                 self._run(lambda: self._set_scene(scene), scene.answer)
+                if scene.music:
+                    self._play_music(scene)
                 return True
         return False
 
@@ -77,6 +81,17 @@ class MqttService:
             report_mqtt_error(error)
         else:
             jarvis.say(answer)
+
+    @staticmethod
+    def _play_music(scene):
+        def set_volume():
+            return music_volume.change(lambda volume: scene.music_volume)
+
+        # Before the music starts, so that it is never too loud. The player may only know its volume once it plays
+        is_volume_set = scene.music_volume is None or set_volume() is not None
+        spotify_service.play_link(scene.music)
+        if not is_volume_set:
+            set_volume()
 
     def _switch_device(self, name, switch_state):
         device = self.devices[name]

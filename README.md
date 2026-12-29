@@ -54,6 +54,8 @@ The bulbs also understand: "lights to thirty percent", "brighter", "darker", "di
 "warm light", "cold light", "neutral light", "make it chill", colors like "blue light at thirty percent", "disco mode" and
 "stop the disco".
 
+"Make it cozy" also starts music. Any scene can do that with `music="<Spotify link>"` and `music_volume=25`.
+
 The volume of the music, not of Jarvis: "louder", "quieter", "turn the music up", "turn the music down", "volume to thirty percent".
 
 ## TODOs
