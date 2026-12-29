@@ -3,6 +3,7 @@ import os
 import subprocess
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import requests
@@ -22,6 +23,8 @@ REQUEST_TIMEOUT = (5, 10)  # Seconds to connect / to answer. Without it a lost c
 DEVICE_CACHE_SECONDS = 10  # Long enough for one command, devices come and go between commands
 
 
+CONNECTION_REUSE_SECONDS = 30  # A connection that was not used for longer could be dead
+MORE_TRACKS_SEARCHES = 4
 START_TIMEOUT = 6  # Seconds until the music has to play
 
 
@@ -69,6 +72,18 @@ class SpotifyApiCommunicationService:
         # Connect device
         self.device_id = None
         self._device_found_at = None
+
+        self._session = None
+        self._session_used_at = None
+
+    @property
+    def _http(self):
+        """Keeps the connection open during a command, as a new one for each request takes longer than the request."""
+        now = time.monotonic()
+        if self._session is None or now - self._session_used_at > CONNECTION_REUSE_SECONDS:
+            self._session = requests.Session()
+        self._session_used_at = now
+        return self._session
 
     def _ensure_device_connected(self):
         """
@@ -119,7 +134,7 @@ class SpotifyApiCommunicationService:
         while True:
             time.sleep(0.7)
             try:
-                response = requests.get(f"{self.base_url}/me/player", headers=self.get_headers(), timeout=REQUEST_TIMEOUT)
+                response = self._http.get(f"{self.base_url}/me/player", headers=self.get_headers(), timeout=REQUEST_TIMEOUT)
             except requests.RequestException as error:
                 if time.monotonic() <= end:
                     continue
@@ -143,7 +158,7 @@ class SpotifyApiCommunicationService:
         """Retrieve a list of available Spotify Connect devices."""
         url = f"{self.base_url}/me/player/devices"
         headers = self.get_headers()
-        response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
+        response = self._http.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
 
         if response.status_code == 200:
             devices = response.json().get('devices', [])
@@ -282,7 +297,7 @@ class SpotifyApiCommunicationService:
         params = {
             "market": "DE"  # Adjust market if needed
         }
-        response = requests.get(url, headers=headers, params=params, timeout=REQUEST_TIMEOUT)
+        response = self._http.get(url, headers=headers, params=params, timeout=REQUEST_TIMEOUT)
 
         if response.status_code == 200:
             results = response.json()
@@ -304,7 +319,7 @@ class SpotifyApiCommunicationService:
             'offset': offset
         }
 
-        response = requests.get(url, headers=headers, params=params, timeout=REQUEST_TIMEOUT)
+        response = self._http.get(url, headers=headers, params=params, timeout=REQUEST_TIMEOUT)
 
         if response.status_code == 200:
             results = response.json()
@@ -330,19 +345,28 @@ class SpotifyApiCommunicationService:
     def get_more_tracks(self, track):
         """URIs of other songs by the artist of the given track. Empty if there are none or the search fails."""
         uris = {track['name'].lower(): None}  # Only one version of each song
-        offset = 0
         try:
             artist = track['artists'][0]
-            for _ in range(4):  # Spotify only returns a few songs at once
-                results = self.search(f'artist:"{artist["name"]}"', types="track", offset=offset) or {}
-                others = results.get('tracks', {}).get('items', [])
-                if not others:
-                    break
-                offset += len(others)
+
+            def search(offset):
+                try:
+                    results = self.search(f'artist:"{artist["name"]}"', types="track", offset=offset) or {}
+                except requests.RequestException as error:  # Keep what the other searches find
+                    Warn(f"Could not find more songs: {error}")
+                    return []
+                return results.get('tracks', {}).get('items', [])
+
+            # Spotify only returns a few songs at once. The first answer shows how many, then get the others together
+            pages = [search(0)]
+            if pages[0]:
+                offsets = [len(pages[0]) * number for number in range(1, MORE_TRACKS_SEARCHES)]
+                with ThreadPoolExecutor(max_workers=len(offsets)) as pool:
+                    pages += pool.map(search, offsets)
+            for others in pages:
                 for other in others:
                     if other and artist['id'] in [a['id'] for a in other['artists']]:  # Not only a similar name
                         uris.setdefault(other['name'].lower(), other['uri'])
-        except (KeyError, IndexError, requests.RequestException) as error:
+        except (KeyError, IndexError) as error:
             Warn(f"Could not find more songs: {error}")
         return [uri for uri in uris.values() if uri]
 
@@ -419,13 +443,13 @@ class SpotifyApiCommunicationService:
         # Always set it, as the device remembers the state of the last time
         shuffle_url = (f"{self.base_url}/me/player/shuffle?state={'true' if shuffle else 'false'}"
                        f"&device_id={self.device_id}")
-        shuffle_response = requests.put(shuffle_url, headers=headers, timeout=REQUEST_TIMEOUT)
+        shuffle_response = self._http.put(shuffle_url, headers=headers, timeout=REQUEST_TIMEOUT)
         if shuffle_response.status_code not in [200, 204]:
             Warn(f"Failed to set shuffle, status: {shuffle_response.status_code}")
             print_warning_response_json_if_possible(shuffle_response)
 
         # Make the request
-        response = requests.put(url, headers=headers, json=body, timeout=REQUEST_TIMEOUT)
+        response = self._http.put(url, headers=headers, json=body, timeout=REQUEST_TIMEOUT)
 
         if response.status_code not in [200, 204]:
             raise ResponseError(response)
@@ -439,7 +463,7 @@ class SpotifyApiCommunicationService:
 
         url = f"{self.base_url}/me/player/pause?device_id={self.device_id}"
         headers = self.get_headers()
-        response = requests.put(url, headers=headers, timeout=REQUEST_TIMEOUT)
+        response = self._http.put(url, headers=headers, timeout=REQUEST_TIMEOUT)
 
         if response.status_code not in [200, 204]:
             raise ResponseError(response)
@@ -452,7 +476,7 @@ class SpotifyApiCommunicationService:
 
         url = f"{self.base_url}/me/player/play?device_id={self.device_id}"
         headers = self.get_headers()
-        response = requests.put(url, headers=headers, timeout=REQUEST_TIMEOUT)
+        response = self._http.put(url, headers=headers, timeout=REQUEST_TIMEOUT)
 
         if response.status_code not in [200, 204]:
             raise ResponseError(response)
@@ -465,7 +489,7 @@ class SpotifyApiCommunicationService:
 
         url = f"{self.base_url}/me/player/next?device_id={self.device_id}"
         headers = self.get_headers()
-        response = requests.post(url, headers=headers, timeout=REQUEST_TIMEOUT)
+        response = self._http.post(url, headers=headers, timeout=REQUEST_TIMEOUT)
 
         if response.status_code not in [200, 204]:
             raise ResponseError(response)
@@ -479,7 +503,7 @@ class SpotifyApiCommunicationService:
         url = f"{self.base_url}/me/player/repeat?state={'track' if on else 'off'}&device_id={self.device_id}"
 
         headers = self.get_headers()
-        response = requests.put(url, headers=headers, timeout=REQUEST_TIMEOUT)
+        response = self._http.put(url, headers=headers, timeout=REQUEST_TIMEOUT)
 
         if response.status_code not in [200, 204]:
             raise ResponseError(response)

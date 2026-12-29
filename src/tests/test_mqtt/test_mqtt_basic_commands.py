@@ -146,7 +146,7 @@ def test_cozy_music_is_quiet(switched, monkeypatch, error):
             process_command("make it cozy")
     else:
         process_command("make it cozy")
-    assert events == [25, "music", 25]
+    assert events == [40, "music", 40]
 
 
 def test_normal_light_after_a_dark_one(switched, monkeypatch):

@@ -106,7 +106,7 @@ SCENES = [
     Scene(say=("comfortable", "cozy"),
           on=("fairy lights", "lamp"), off=BULBS,
           music="https://open.spotify.com/playlist/5aFhzstqyUPMzW733NVvlG",  # Ludovico Einaudi Best Of
-          music_volume=25,
+          music_volume=40,
           answer="Enjoy a comfortable evening!"),
 ]
 

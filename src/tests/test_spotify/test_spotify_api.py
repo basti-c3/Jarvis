@@ -257,3 +257,25 @@ def test_lost_connection_after_the_start_is_no_error(spotify, spoken, monkeypatc
     process_command("play something from adele")
     assert len(spoken) == 1 and "Playing music by" in spoken[0]
     assert len(checks) == (2 if failures == 1 else 1)
+
+
+def test_connection_is_kept_only_during_a_command(spotify, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(api_module.time, "monotonic", lambda: now[0])
+    api = SpotifyApiCommunicationService()
+    first = api._http
+    now[0] += 5
+    assert api._http is first
+    now[0] += api_module.CONNECTION_REUSE_SECONDS + 1
+    assert api._http is not first
+
+
+def test_one_failed_search_keeps_the_other_songs(spotify, monkeypatch):
+    def request(session, method, url, **kwargs):
+        if (kwargs.get("params") or {}).get("offset"):
+            raise requests.exceptions.ReadTimeout("no answer")
+        return spotify.request(session, method, url, **kwargs)
+
+    monkeypatch.setattr(requests.Session, "request", request)
+    songs = SpotifyApiCommunicationService().get_more_tracks({"name": "Other", "artists": [{"name": "Adele", "id": "adele"}]})
+    assert songs == ["spotify:track:0", "spotify:track:1"]
