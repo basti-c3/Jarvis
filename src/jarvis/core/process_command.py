@@ -3,7 +3,7 @@ import re
 import numpy as np
 
 import shared.stt_config as config
-from jarvis.commands import MUSIC
+from jarvis.commands import LIGHT_EFFECTS, MUSIC
 from jarvis.Jarvis import jarvis
 from jarvis.core.transcribe_command import transcribe_command
 from jarvis.mqtt.MqttService import mqtt_service
@@ -49,6 +49,8 @@ def get_switch_state(command_str):
 
 def get_music_command(command_str, switch_state):
     """The Spotify command, or None if the command is not about music. See jarvis/commands.py for the words."""
+    if 'play' not in command_str and any(word in command_str for word in LIGHT_EFFECTS):
+        return None  # "stop the disco"
     # Check the order: "stop playing" is a command, but "play don't stop me now" is a song
     before_play = command_str.split('play', 1)[0]
     spotify_command = SpotifyCommand(command_str=command_str)

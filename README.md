@@ -51,7 +51,8 @@ Training a new voice: [Readme](src/tts_service/text_to_speech_dev/Readme.md)
 All of them are in one list: [commands.py](src/jarvis/commands.py). A new plug or lamp is one new line there.
 
 The bulbs also understand: "lights to thirty percent", "brighter", "darker", "dim the lights", "warmer", "colder",
-"warm light", "cold light", "neutral light" and "make it chill".
+"warm light", "cold light", "neutral light", "make it chill", colors like "blue light at thirty percent", "disco mode" and
+"stop the disco".
 
 ## TODOs
 1. Test the following githubs 

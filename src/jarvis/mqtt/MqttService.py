@@ -1,6 +1,6 @@
 import re
 
-from jarvis.commands import BRIGHTNESS_ANSWER, BULBS, DEVICE_ANSWER, DEVICES, LIGHT_CHANGES, SCENES
+from jarvis.commands import BRIGHTNESS_ANSWER, BULBS, DEVICE_ANSWER, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, SCENES
 from jarvis.Jarvis import jarvis
 from jarvis.mqtt.MqttBulb import MqttBulb
 from jarvis.mqtt.MqttDevice import MqttDevice
@@ -51,14 +51,18 @@ class MqttService:
             if any(word in command_str for word in device.say):
                 self._run(lambda: self._switch_device(name, switch_state), DEVICE_ANSWER)
                 return True
+        change = next((change for change in LIGHT_CHANGES
+                       if any(re.search(rf"\b{word}\b", command_str) for word in change.say)), None)
+        if re.search(r"\boff\b", command_str) and not any(word in command_str for word in LIGHT_EFFECTS):
+            change = None  # "Turn off the red light"
         percent = get_percent(command_str)
         if percent is not None and not re.search(r"\b(volume|music)\b", command_str):
-            self._run(lambda: self._send_to_bulbs([("Dimmer", percent)]), BRIGHTNESS_ANSWER.format(percent=percent))
+            color = [step for step in change.send if not step[0].startswith("Dimmer")] if change else []
+            self._run(lambda: self._send_to_bulbs(color + [("Dimmer", percent)]), BRIGHTNESS_ANSWER.format(percent=percent))
             return True
-        for change in LIGHT_CHANGES:
-            if any(re.search(rf"\b{word}\b", command_str) for word in change.say):
-                self._run(lambda: self._send_to_bulbs(change.send), change.answer)
-                return True
+        if change:
+            self._run(lambda: self._send_to_bulbs(change.send), change.answer)
+            return True
         for scene in SCENES:
             if any(_is_said(trigger, command_str, switch_state) for trigger in scene.say):
                 self._run(lambda: self._set_scene(scene), scene.answer)
@@ -79,9 +83,10 @@ class MqttService:
         {"on": device.turn_on, "off": device.turn_off, None: device.toggle}[switch_state]()
 
     def _send_to_bulbs(self, commands):
-        for name in BULBS:
+        for number, name in enumerate(BULBS):
+            start = number * 256 // len(BULBS)  # Of an effect, so that the bulbs have different colors
             for command, value in commands:
-                self.devices[name].send_command(command, str(value))
+                self.devices[name].send_command(command, str(value).format(start=start))
 
     def _set_scene(self, scene):
         for name in scene.off:

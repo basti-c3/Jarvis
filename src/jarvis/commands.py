@@ -5,7 +5,7 @@ New device:  Add a line to DEVICES. With "say" it can be switched by voice: "Jar
              or only "<word>" to toggle it.
 New command: Add a Scene to SCENES. The answer can be any text.
 
-Music comes first, then the devices, the brightness and warmth of the bulbs and then the scenes, each from top to bottom.
+Music comes first, then the devices, the light of the bulbs and then the scenes, each from top to bottom.
 The first match is used.
 """
 from dataclasses import dataclass
@@ -33,7 +33,7 @@ class Scene:
 
 @dataclass(frozen=True)
 class LightChange:
-    say: tuple  # Any of these words
+    say: tuple  # Any of these words. Regular expressions are possible
     send: tuple  # Tasmota commands for all bulbs, see https://tasmota.github.io/docs/Commands/#light
     answer: str
 
@@ -54,17 +54,36 @@ BULBS = tuple(name for name, device in DEVICES.items() if device.is_bulb)
 
 # "Lights to thirty percent" works as well. Bulbs that are off are turned on by all of these
 BRIGHTNESS_ANSWER = "The lights are now at {percent} percent."
+LIGHT_EFFECTS = ("disco", "party")  # "Stop the disco" is about the lights, not about the music
+STOP_EFFECT = ("Scheme", 0)  # Otherwise the disco goes on with the new light
 LIGHT_CHANGES = [
+    LightChange(say=("(stop|off|end).* (disco|party)", "(disco|party).* (stop|off)", "discourse"),
+                send=(STOP_EFFECT, ("CT", 327)), answer="The party is over, Sir."),
+    LightChange(say=LIGHT_EFFECTS,  # Needs a color first, as it does not change the white light. Each bulb starts differently
+                send=(("Color1", "#FF0000"), ("Speed", 1), ("Scheme", "4,{start}")), answer="Let's party, Sir!"),
     LightChange(say=("brighter",), send=(("DimmerStep", 25), ("Dimmer", "+")), answer="A little brighter, Sir."),
     LightChange(say=("darker", "docker"),  # What the speech recognition understands
                 send=(("DimmerStep", 25), ("Dimmer", "-")), answer="A little darker, Sir."),
     LightChange(say=("dim", "down the lights", "down the light"), send=(("Dimmer", 30),), answer="Dimming the lights, Sir."),
-    LightChange(say=("warmer",), send=(("CT", "+"),) * 3, answer="A little warmer, Sir."),
-    LightChange(say=("colder", "cooler"), send=(("CT", "-"),) * 3, answer="A little colder, Sir."),
-    LightChange(say=("warm",), send=(("CT", 500),), answer="Warm light, Sir."),
-    LightChange(say=("cold",), send=(("CT", 153),), answer="Cold light, Sir."),
-    LightChange(say=("neutral",), send=(("CT", 327),), answer="Neutral light, Sir."),
+    LightChange(say=("warmer",), send=(STOP_EFFECT,) + (("CT", "+"),) * 3, answer="A little warmer, Sir."),
+    LightChange(say=("colder", "cooler"), send=(STOP_EFFECT,) + (("CT", "-"),) * 3, answer="A little colder, Sir."),
+    LightChange(say=("warm",), send=(STOP_EFFECT, ("CT", 500)), answer="Warm light, Sir."),
+    LightChange(say=("cold",), send=(STOP_EFFECT, ("CT", 153)), answer="Cold light, Sir."),
+    LightChange(say=("neutral", "normal", "white"), send=(STOP_EFFECT, ("CT", 327)), answer="Neutral light, Sir."),
 ]
+
+# The color code and other words for it, also what the speech recognition understands instead
+COLORS = {
+    "red": ("#FF0000", "read"),
+    "green": ("#00FF00", "greenlight"),
+    "blue": ("#0000FF",),
+    "yellow": ("#FFB000",),
+    "orange": ("#FF5000",),
+    "purple": ("#8000FF", "violet"),
+    "pink": ("#FF2080", "paint"),
+}
+LIGHT_CHANGES += [LightChange(say=(name, *words), send=(("Color2", code),), answer=f"{name.capitalize()} light, Sir.")
+                  for name, (code, *words) in COLORS.items()]  # Color2 keeps the brightness
 
 SCENES = [
     Scene(say=("chill", "relax"),

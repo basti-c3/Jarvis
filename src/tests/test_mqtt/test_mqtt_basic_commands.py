@@ -4,6 +4,7 @@ from jarvis.commands import BULBS, DEVICE_ANSWER, DEVICES, LIGHT_CHANGES, LIGHTS
 from jarvis.core.process_command import process_command
 from jarvis.mqtt.MqttDevice import MqttDevice
 from jarvis.mqtt.MqttService import get_percent
+from jarvis.spotify.SpotifyService import SpotifyService
 
 MORNING = {"bulb_1": "ON", "bulb_2": "ON", "bulb_3": "ON", "plug_lichterkette_1": "OFF", "plug_lampe_2": "OFF"}
 NIGHT = {topic: "OFF" for topic in MORNING}
@@ -67,12 +68,25 @@ def sent(monkeypatch):
         ("make the lights docker", [("DimmerStep", "25"), ("Dimmer", "-")]),
         ("dim the lights", [("Dimmer", "30")]),
         ("turned down the lights", [("Dimmer", "30")]),
-        ("make the lights warmer", [("CT", "+")] * 3),
-        ("make the lights cooler", [("CT", "-")] * 3),
-        ("warm light", [("CT", "500")]),
-        ("this cold light", [("CT", "153")]),
-        ("make a chill", [("CT", "450"), ("Dimmer", "20"), ("POWER", "ON")]),
-        ("turn on the bulbs neutral", [("CT", "327")]),
+        ("make the lights warmer", [("Scheme", "0")] + [("CT", "+")] * 3),
+        ("make the lights cooler", [("Scheme", "0")] + [("CT", "-")] * 3),
+        ("warm light", [("Scheme", "0"), ("CT", "500")]),
+        ("this cold light", [("Scheme", "0"), ("CT", "153")]),
+        ("make a chill", [("Dimmer", "20"), ("Scheme", "0"), ("CT", "450"), ("POWER", "ON")]),
+        ("turn on the bulbs neutral", [("Scheme", "0"), ("CT", "327")]),
+        ("red light", [("Color2", "#FF0000")]),
+        ("turn the lights read", [("Color2", "#FF0000")]),
+        ("greenlight", [("Color2", "#00FF00")]),
+        ("make the light's yellow", [("Color2", "#FFB000")]),
+        ("make the lights paint", [("Color2", "#FF2080")]),
+        ("turn on the lights blue", [("Color2", "#0000FF")]),
+        ("blue light at thirty percent", [("Color2", "#0000FF"), ("Dimmer", "30")]),
+        ("dim the lights to forty percent", [("Dimmer", "40")]),
+        ("disco mode", [("Color1", "#FF0000"), ("Speed", "1"), ("Scheme", "4,0")]),
+        ("time to party", [("Color1", "#FF0000"), ("Speed", "1"), ("Scheme", "4,0")]),
+        ("stop the disco", [("Scheme", "0"), ("CT", "327")]),
+        ("turn off the disco", [("Scheme", "0"), ("CT", "327")]),
+        ("disco off", [("Scheme", "0"), ("CT", "327")]),
     ]
 )
 def test_brightness_and_warmth(sent, spoken, command, expected):
@@ -81,11 +95,36 @@ def test_brightness_and_warmth(sent, spoken, command, expected):
     assert len(spoken) == 1 and not spoken[0].startswith("Sorry")
 
 
+@pytest.mark.parametrize("command", ["turn off the red light", "turn the warm light off"])
+def test_colored_light_can_be_turned_off(monkeypatch, command):
+    sent = []
+    monkeypatch.setattr(MqttDevice, "send_command", lambda device, command, payload: sent.append((command, payload)))
+    process_command(command)
+    assert set(sent) == {("POWER", "OFF")} and len(sent) == len(LIGHTS)
+
+
+def test_bulbs_have_different_colors_in_the_disco(monkeypatch):
+    starts = []
+    monkeypatch.setattr(MqttDevice, "send_command", lambda device, command, payload:
+                        starts.append(payload) if command == "Scheme" else None)
+    process_command("disco")
+    assert len(starts) == len(set(starts)) == len(BULBS)
+
+
+@pytest.mark.parametrize("command, method", [("play disco music", "play_playlist"), ("play disco inferno", "play_track"),
+                                             ("stop", "stop_playing"), ("stop the music", "stop_playing")])
+def test_music_commands_do_not_change_the_light(sent, monkeypatch, command, method):
+    called = []
+    monkeypatch.setattr(SpotifyService, method, lambda self, *args, **kwargs: called.append(method))
+    process_command(command)
+    assert called == [method] and sent == []
+
+
 def test_normal_light_after_a_dark_one(switched, monkeypatch):
     values = {}
     monkeypatch.setattr(MqttDevice, "send_command", lambda device, command, payload: values.update({command: payload}))
     process_command("turn on the lights")
-    assert values["Dimmer"] == "100" and values["CT"] == "327"
+    assert values["Dimmer"] == "100" and values["CT"] == "327" and values["Scheme"] == "0"
 
 
 @pytest.mark.parametrize(
