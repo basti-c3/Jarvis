@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+import requests
 
 import jarvis.core.process_audio as process_audio
 import jarvis.core.process_command as process_command
@@ -72,6 +73,11 @@ def test_failed_command_is_executed_only_once(run, spoken, error):
     executions, _ = run(raising(error))
     assert executions == 1
     assert len(spoken) == 1
+
+
+def test_says_that_the_internet_is_the_problem(run, spoken):
+    run(raising(requests.exceptions.ReadTimeout("no answer")))
+    assert len(spoken) == 1 and "internet" in spoken[0]
 
 
 def test_successful_command_is_executed_only_once(run):

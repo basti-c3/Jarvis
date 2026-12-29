@@ -2,6 +2,7 @@ import queue
 import traceback
 
 import numpy as np
+import requests
 from collections import deque
 
 import shared.stt_config as config
@@ -84,6 +85,9 @@ def _process_audio_queue(test_command=None):
         except SpotifyConnectionError as e:
             Warn(e)
             jarvis.say("Sorry Sir, but no spotify device was found to play at.")
+        except requests.RequestException as e:
+            Warn(f"No connection to Spotify: {e}")
+            jarvis.say("Sorry Sir, but I have problems with the internet connection.")
         except Exception as e:
             Warn(f"Error while processing audio or a command: {e}")
             traceback.print_exc()

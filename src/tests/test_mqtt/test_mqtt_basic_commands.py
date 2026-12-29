@@ -130,18 +130,23 @@ def test_music_commands_do_not_change_the_light(sent, monkeypatch, command, meth
     assert called == [method] and sent == []
 
 
-@pytest.mark.parametrize("is_volume_known, expected", [(True, ["25", "music"]), (False, ["25", "music", "25"])])
-def test_cozy_music_is_quiet(switched, monkeypatch, is_volume_known, expected):
+@pytest.mark.parametrize("error", [None, ConnectionError("no internet")])
+def test_cozy_music_is_quiet(switched, monkeypatch, error):
     events = []
 
-    def change(get_new_volume):
-        events.append(str(get_new_volume(80)))
-        return 25 if is_volume_known else None
+    def play_link(self, link):
+        events.append("music")
+        if error:
+            raise error
 
-    monkeypatch.setattr(mqtt_module.music_volume, "change", change)
-    monkeypatch.setattr(SpotifyService, "play_link", lambda self, link: events.append("music"))
-    process_command("make it cozy")
-    assert events == expected
+    monkeypatch.setattr(mqtt_module.music_volume, "change", lambda get_new_volume: events.append(get_new_volume(80)))
+    monkeypatch.setattr(SpotifyService, "play_link", play_link)
+    if error:
+        with pytest.raises(ConnectionError):
+            process_command("make it cozy")
+    else:
+        process_command("make it cozy")
+    assert events == [25, "music", 25]
 
 
 def test_normal_light_after_a_dark_one(switched, monkeypatch):

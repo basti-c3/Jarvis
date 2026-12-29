@@ -90,6 +90,17 @@ def test_change_starts_at_the_volume_set_by_the_user(player):
     assert player.volume == 35
 
 
+def test_volume_changed_by_starting_music_is_corrected(player):
+    music = MusicVolume()
+    music.turn_down()
+    assert music.change(lambda volume: 25) == 25
+    player.volume = 80  # The player starts something new
+    assert music.change(lambda volume: 25) == 25
+    music.turn_up()
+    music._worker.submit(lambda: None).result()
+    assert player.volume == 25
+
+
 def test_change_without_a_working_player(player, monkeypatch, tmp_path):
     player.broken = True
     assert MusicVolume().change(lambda volume: 50) is None

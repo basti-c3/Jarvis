@@ -118,7 +118,14 @@ class SpotifyApiCommunicationService:
         end = time.monotonic() + START_TIMEOUT
         while True:
             time.sleep(0.7)
-            response = requests.get(f"{self.base_url}/me/player", headers=self.get_headers(), timeout=REQUEST_TIMEOUT)
+            try:
+                response = requests.get(f"{self.base_url}/me/player", headers=self.get_headers(), timeout=REQUEST_TIMEOUT)
+            except requests.RequestException as error:
+                if time.monotonic() <= end:
+                    continue
+                # Spotify already accepted the command, so the music most likely plays
+                Warn(f"Spotify: Could not check the playback: {error}")
+                return
             if response.status_code not in [200, 204]:
                 Warn(f"Spotify: Could not check the playback, status: {response.status_code}")
                 return

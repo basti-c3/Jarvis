@@ -85,13 +85,14 @@ class MqttService:
     @staticmethod
     def _play_music(scene):
         def set_volume():
-            return music_volume.change(lambda volume: scene.music_volume)
+            if scene.music_volume is not None:
+                print(f"Music volume of the scene: {music_volume.change(lambda volume: scene.music_volume)}")
 
-        # Before the music starts, so that it is never too loud. The player may only know its volume once it plays
-        is_volume_set = scene.music_volume is None or set_volume() is not None
-        spotify_service.play_link(scene.music)
-        if not is_volume_set:
-            set_volume()
+        set_volume()  # Before the music starts, so that it is not too loud
+        try:
+            spotify_service.play_link(scene.music)
+        finally:
+            set_volume()  # Starting the music can change the volume of the player
 
     def _switch_device(self, name, switch_state):
         device = self.devices[name]

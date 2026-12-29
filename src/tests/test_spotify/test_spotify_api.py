@@ -238,3 +238,22 @@ def test_song_is_played_even_without_others(spotify, spoken):
 def test_playlist_is_shuffled(spotify):
     process_command("play some chilling music")
     assert spotify.sent_to("/v1/me/player/shuffle")[0][2]["state"] == ["true"]
+
+
+@pytest.mark.parametrize("failures, start_timeout", [(1, 60), (1000, -1)])
+def test_lost_connection_after_the_start_is_no_error(spotify, spoken, monkeypatch, failures, start_timeout):
+    """The music already plays then. A short dropout is tried again, a long one is ignored."""
+    monkeypatch.setattr(api_module, "START_TIMEOUT", start_timeout)
+    checks = []
+
+    def request(session, method, url, **kwargs):
+        if urlparse(url).path == "/v1/me/player":
+            checks.append(url)
+            if len(checks) <= failures:
+                raise requests.exceptions.ReadTimeout("no answer")
+        return spotify.request(session, method, url, **kwargs)
+
+    monkeypatch.setattr(requests.Session, "request", request)
+    process_command("play something from adele")
+    assert len(spoken) == 1 and "Playing music by" in spoken[0]
+    assert len(checks) == (2 if failures == 1 else 1)
