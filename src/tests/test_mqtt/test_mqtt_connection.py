@@ -4,6 +4,7 @@ import time
 
 import pytest
 
+from jarvis import replies
 from jarvis.mqtt import MqttDevice as device_module
 from jarvis.mqtt.MqttBulb import MqttBulb
 from jarvis.mqtt.MqttError import MqttError
@@ -65,8 +66,7 @@ def bulb(broker):
 
 def test_no_success_message_without_broker(spoken):
     assert mqtt_service.execute("good night", None)
-    assert len(spoken) == 1
-    assert "I encountered a problem" in spoken[0]
+    assert spoken.is_one_of(replies.DEVICE_FAILED)
 
 
 def test_connects_when_broker_starts_later(broker, bulb):

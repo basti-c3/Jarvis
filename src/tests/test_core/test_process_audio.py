@@ -4,6 +4,7 @@ import requests
 
 import jarvis.core.process_audio as process_audio
 import shared.stt_config as config
+from jarvis import replies
 from jarvis.Jarvis import jarvis as assistant
 from jarvis.exceptions import QuitJarvis, SpotifyConnectionError
 from shared.stop_event import stop_event
@@ -92,7 +93,7 @@ def test_failed_command_is_executed_only_once(run, spoken, error):
 
 def test_says_that_the_internet_is_the_problem(run, spoken):
     run(raising(requests.exceptions.ReadTimeout("no answer")))
-    assert len(spoken) == 1 and "internet" in spoken[0]
+    assert spoken.is_one_of(replies.NO_INTERNET)
 
 
 def test_successful_command_is_executed_only_once(run):

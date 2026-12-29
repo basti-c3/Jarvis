@@ -19,10 +19,16 @@ import jarvis.Jarvis
 import jarvis.spotify.SpotifyApiCommunicationService as spotify_api_module
 
 
+class Spoken(list):
+    def is_one_of(self, variants, **values):
+        """Whether exactly one thing was said, which is one of the variants."""
+        return len(self) == 1 and self[0] in [variant.format(**values) for variant in variants]
+
+
 @pytest.fixture(autouse=True)
 def spoken(monkeypatch):
     """Collects everything Jarvis says instead of playing it."""
-    texts = []
+    texts = Spoken()
     monkeypatch.setattr(jarvis.Jarvis, "send_tts_service", texts.append)
     return texts
 

@@ -1,5 +1,6 @@
 from requests import Response
 
+from jarvis import replies
 from jarvis.Jarvis import jarvis
 from shared.utils import Warn
 
@@ -69,4 +70,4 @@ def print_warning_response_json_if_possible(response: Response):
 def raise_spotify_response_error(error_response: Response):
     Warn(f"Spotify: Failed to play , status: {error_response.status_code} {error_response.reason}")
     print_warning_response_json_if_possible(error_response)
-    jarvis.say("Sorry, Sir. I encountered a problem executing the requested command to the Spotify API. The response was not as expected.")
+    jarvis.say(replies.SPOTIFY_FAILED)

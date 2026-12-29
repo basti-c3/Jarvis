@@ -48,7 +48,7 @@ Jarvis can say any text: `jarvis.say("Good evening, Sir.")`. German parts are ma
 Training a new voice: [Readme](src/tts_service/text_to_speech_dev/Readme.md)
 
 ## Commands and devices
-All of them are in one list: [commands.py](src/jarvis/commands.py). A new plug or lamp is one new line there.
+All of them are in one list: [commands.py](src/jarvis/commands.py). What Jarvis answers is in [replies.py](src/jarvis/replies.py). A new plug or lamp is one new line there.
 
 The bulbs also understand: "lights to thirty percent", "brighter", "darker", "dim the lights", "warmer", "colder",
 "warm light", "cold light", "neutral light", "make it chill", colors like "blue light at thirty percent", "disco mode" and

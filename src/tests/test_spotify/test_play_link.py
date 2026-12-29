@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 import jarvis.spotify.SpotifyService as module
+from jarvis import replies
 from jarvis.spotify.SpotifyApiCommunicationService import PlaybackNotStartedError
 from jarvis.spotify.SpotifyService import spotify_service
 
@@ -25,4 +26,4 @@ def test_says_if_nothing_plays(monkeypatch, spoken):
 
     monkeypatch.setattr(module, "get_spotify_api", lambda: SimpleNamespace(play_context=play_context))
     spotify_service.play_link("https://open.spotify.com/playlist/abc")
-    assert len(spoken) == 1 and "went wrong" in spoken[0]
+    assert spoken.is_one_of(replies.PLAY_FAILED)

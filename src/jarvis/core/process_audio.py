@@ -6,6 +6,7 @@ import requests
 from collections import deque
 
 import shared.stt_config as config
+from jarvis import replies
 from jarvis.utils import send_tts_service, stop_stt_service
 from jarvis.exceptions import QuitJarvis, SpotifyConnectionError
 from jarvis.core.CommandRecorder import CommandRecorder
@@ -69,15 +70,15 @@ def _process_audio_queue(test_command=None):
             break
         except SpotifyConnectionError as e:
             Warn(e)
-            jarvis.say("Sorry Sir, but no spotify device was found to play at.")
+            jarvis.say(replies.NO_PLAYER)
         except requests.RequestException as e:
             Warn(f"No connection to Spotify: {e}")
-            jarvis.say("Sorry Sir, but I have problems with the internet connection.")
+            jarvis.say(replies.NO_INTERNET)
         except Exception as e:
             Warn(f"Error while processing audio or a command: {e}")
             traceback.print_exc()
             if recorder:
-                jarvis.say("Sorry Sir, but something went terribly wrong here, please try again.")
+                jarvis.say(replies.CRASH)
 
         if is_finished:
             if recorder:
@@ -92,7 +93,7 @@ def _shut_down():
     """Say goodbye and stop both services. One failing step must not prevent the others."""
     quit_requested.set()
     steps = (
-        lambda: jarvis.say("Shutting down. Goodbye, Sir."),
+        lambda: jarvis.say(replies.SHUTDOWN),
         stop_stt_service,
         lambda: send_tts_service(stop=True),
     )

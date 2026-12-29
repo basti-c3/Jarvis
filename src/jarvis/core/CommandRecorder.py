@@ -1,10 +1,9 @@
-import random
 import threading
 
 import numpy as np
 
 import shared.stt_config as config
-from jarvis.commands import REPLIES
+from jarvis import replies
 from jarvis.core.process_command import get_end_pause, prepare_command
 from jarvis.exceptions import QuitJarvis, SttServiceError
 from jarvis.Jarvis import jarvis
@@ -12,15 +11,6 @@ from jarvis.utils import SttConnection
 from shared.utils import STOP_SIGNAL, Warn
 
 SECONDS_PER_REQUEST = 0.1
-
-_last_reply = None
-
-
-def choose_reply():
-    """Never the same one twice in a row."""
-    global _last_reply
-    _last_reply = random.choice([reply for reply in REPLIES if reply != _last_reply])
-    return _last_reply
 
 
 class CommandRecorder:
@@ -81,7 +71,7 @@ class CommandRecorder:
         self.close()
         if self._error:
             Warn(self._error)
-            jarvis.say("Sorry Sir, but the speech service is not responding.")
+            jarvis.say(replies.NO_SPEECH_RECOGNITION)
             return None
         if STOP_SIGNAL in self._text:
             raise QuitJarvis()
@@ -101,7 +91,7 @@ class CommandRecorder:
 
     def _reply(self):
         self._seconds_since_wake_word = 0
-        jarvis.say(choose_reply())
+        jarvis.say(replies.WAKE_WORD)
         self._seconds_since_wake_word = 0  # The time to think starts after the reply
 
     def _is_only_wake_word(self):

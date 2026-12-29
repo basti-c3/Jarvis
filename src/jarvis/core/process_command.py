@@ -2,7 +2,8 @@ import re
 import threading
 
 import shared.stt_config as config
-from jarvis.commands import FULL_VOLUME, LIGHT_EFFECTS, LOUDER, MUSIC, QUIETER, SCENES, VOLUME_ANSWER, VOLUME_STEP
+from jarvis import replies
+from jarvis.commands import FULL_VOLUME, LIGHT_EFFECTS, LOUDER, MUSIC, QUIETER, SCENES, VOLUME_STEP
 from jarvis.Jarvis import jarvis
 from jarvis.core.music_volume import music_volume
 from jarvis.mqtt.MqttService import NUMBERS, get_percent, mqtt_service
@@ -77,9 +78,9 @@ def get_volume_change(command_str):
 def change_music_volume(volume_change):
     percent = music_volume.change(volume_change)
     if percent is None:
-        jarvis.say("Sorry Sir, I could not change the volume of the music.")
+        jarvis.say(replies.VOLUME_FAILED)
     else:
-        jarvis.say(VOLUME_ANSWER.format(percent=percent))
+        jarvis.say(replies.VOLUME, percent=percent)
 
 
 def get_end_pause(command_str):
@@ -120,4 +121,4 @@ def process_command(command_str):
     if music_command:
         music_command.execute()
     elif not mqtt_service.execute(command_str, switch_state):
-        jarvis.say("Sorry Sir, I did not get that, would you mind repeating that, please?")
+        jarvis.say(replies.NOT_UNDERSTOOD)

@@ -1,6 +1,7 @@
 import re
 
-from jarvis.commands import BRIGHTNESS_ANSWER, BULBS, DEVICE_ANSWER, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, SCENES
+from jarvis import replies
+from jarvis.commands import BULBS, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, SCENES
 from jarvis.core.music_volume import music_volume
 from jarvis.Jarvis import jarvis
 from jarvis.mqtt.MqttBulb import MqttBulb
@@ -59,7 +60,7 @@ class MqttService:
         """A function that executes the command, or None if it is not about a device or a scene."""
         for name, device in DEVICES.items():
             if any(word in command_str for word in device.say):
-                return lambda: self._run(lambda: self._switch_device(name, switch_state), DEVICE_ANSWER)
+                return lambda: self._run(lambda: self._switch_device(name, switch_state), replies.DEVICE)
         change = next((change for change in LIGHT_CHANGES
                        if any(re.search(rf"\b{word}\b", command_str) for word in change.say)), None)
         if re.search(r"\boff\b", command_str) and not any(word in command_str for word in LIGHT_EFFECTS):
@@ -68,7 +69,7 @@ class MqttService:
         if percent is not None and not re.search(r"\b(volume|music)\b", command_str):
             color = [step for step in change.send if not step[0].startswith("Dimmer")] if change else []
             return lambda: self._run(lambda: self._send_to_bulbs(color + [("Dimmer", percent)]),
-                                     BRIGHTNESS_ANSWER.format(percent=percent))
+                                     replies.BRIGHTNESS, percent=percent)
         if change:
             return lambda: self._run(lambda: self._send_to_bulbs(change.send), change.answer)
         for scene in SCENES:
@@ -82,13 +83,13 @@ class MqttService:
             self._play_music(scene)
 
     @staticmethod
-    def _run(action, answer):
+    def _run(action, answer, **values):
         try:
             action()
         except MqttError as error:
             report_mqtt_error(error)
         else:
-            jarvis.say(answer)
+            jarvis.say(answer, **values)
 
     @staticmethod
     def _play_music(scene):

@@ -1,3 +1,4 @@
+from jarvis import replies
 from jarvis.spotify.SpotifyCommandTypes import PlayType, SpotifyCommandType
 from jarvis.spotify.spotify_utils import *
 from jarvis.spotify.SpotifyService import spotify_service
@@ -55,7 +56,7 @@ class SpotifyCommand:
 
     def execute(self):
         if self.type == None:
-            jarvis.say("Sorry Sir, but I did not understand what you want me to play.")
+            jarvis.say(replies.PLAY_WHAT)
             raise Exception(
                 f"Error in SpotifyCommand in execute: self.type = is None, please set type or call extract() before calling execute!")
         if self.type == PlayType.track:
@@ -78,5 +79,5 @@ class SpotifyCommand:
         elif self.type == SpotifyCommandType.stop_repeat:
             self.spotify_service.set_repeat_mode(on=False)
         else:
-            jarvis.say("Sorry Sir, but I did not understand what you want me to play.")
+            jarvis.say(replies.PLAY_WHAT)
             raise Exception(f"Error in SpotifyCommand in execute: self.type = {self.type} is unknown!")

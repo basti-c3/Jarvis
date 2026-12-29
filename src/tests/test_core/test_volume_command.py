@@ -1,6 +1,7 @@
 import pytest
 
 import jarvis.core.process_command as module
+from jarvis import replies
 from jarvis.core.process_command import get_volume_change, process_command
 
 
@@ -38,11 +39,9 @@ def test_steps_stay_in_range():
     assert round(quieter(0)) == 0
 
 
-@pytest.mark.parametrize("changed, answer", [(30, "The music is now at 30 percent."),
-                                             (None, "Sorry Sir, I could not change the volume of the music.")])
-def test_answer(monkeypatch, changed, answer):
-    spoken = []
-    monkeypatch.setattr(module.jarvis, "say", spoken.append)
+@pytest.mark.parametrize("changed, answer", [(30, replies.VOLUME),
+                                             (None, replies.VOLUME_FAILED)])
+def test_answer(monkeypatch, spoken, changed, answer):
     monkeypatch.setattr(module.music_volume, "change", lambda get_new_volume: changed)
     process_command("make the music louder")
-    assert spoken == [answer]
+    assert spoken.is_one_of(answer, percent=changed)

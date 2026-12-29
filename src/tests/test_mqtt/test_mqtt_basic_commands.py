@@ -1,7 +1,8 @@
 import pytest
 
 import jarvis.mqtt.MqttService as mqtt_module
-from jarvis.commands import BULBS, DEVICE_ANSWER, DEVICES, LIGHT_CHANGES, LIGHTS, SCENES
+from jarvis import replies
+from jarvis.commands import BULBS, DEVICES, LIGHT_CHANGES, LIGHTS, SCENES
 from jarvis.core.process_command import process_command
 from jarvis.mqtt.MqttDevice import MqttDevice
 from jarvis.mqtt.MqttService import get_percent
@@ -36,23 +37,23 @@ def switched(monkeypatch):
 @pytest.mark.parametrize(
     "command, expected, answer",
     [
-        ("Jarvis, good Morning", MORNING, "Turning on the lights. Good morning, Sir!"),
-        ("Jarvis, good night", NIGHT, "Turning off the lights. Good night, Sir!"),
-        ("turn on the lights", MORNING, "Turning on the lights. Good morning, Sir!"),
-        ("turn the lights off", NIGHT, "Turning off the lights. Good night, Sir!"),
-        ("turn off the lights in one minute", NIGHT, "Turning off the lights. Good night, Sir!"),
-        ("turn off the light on the balcony", NIGHT, "Turning off the lights. Good night, Sir!"),
-        ("make it cozy", COZY, "Enjoy a comfortable evening!"),
-        ("kitchen on", {"plug_kueche_4": "ON"}, DEVICE_ANSWER),
-        ("turn off the kitchen, someone left", {"plug_kueche_4": "OFF"}, DEVICE_ANSWER),
-        ("kitchen", {"plug_kueche_4": "TOGGLE"}, DEVICE_ANSWER),
+        ("Jarvis, good Morning", MORNING, replies.GOOD_MORNING),
+        ("Jarvis, good night", NIGHT, replies.GOOD_NIGHT),
+        ("turn on the lights", MORNING, replies.LIGHTS_ON),
+        ("turn the lights off", NIGHT, replies.LIGHTS_OFF),
+        ("turn off the lights in one minute", NIGHT, replies.LIGHTS_OFF),
+        ("turn off the light on the balcony", NIGHT, replies.LIGHTS_OFF),
+        ("make it cozy", COZY, replies.COZY),
+        ("kitchen on", {"plug_kueche_4": "ON"}, replies.DEVICE),
+        ("turn off the kitchen, someone left", {"plug_kueche_4": "OFF"}, replies.DEVICE),
+        ("kitchen", {"plug_kueche_4": "TOGGLE"}, replies.DEVICE),
     ]
 )
 def test_command_switches_the_right_devices(switched, spoken, played, command, expected, answer):
     process_command(command)
     assert len(played) == (1 if expected is COZY else 0)
     assert switched == expected
-    assert spoken == [answer]
+    assert spoken.is_one_of(answer)
 
 
 @pytest.fixture
@@ -102,7 +103,7 @@ def sent(monkeypatch):
 def test_brightness_and_warmth(sent, spoken, command, expected):
     process_command(command)
     assert sent == expected
-    assert len(spoken) == 1 and not spoken[0].startswith("Sorry")
+    assert len(spoken) == 1 and spoken[0] not in replies.NOT_UNDERSTOOD
 
 
 @pytest.mark.parametrize("command", ["turn off the red light", "turn the warm light off"])
@@ -176,7 +177,7 @@ def test_other_percentages_do_not_change_the_light(sent, command):
 def test_unknown_command_is_answered(switched, spoken, command):
     process_command(command)
     assert switched == {}
-    assert spoken == ["Sorry Sir, I did not get that, would you mind repeating that, please?"]
+    assert spoken.is_one_of(replies.NOT_UNDERSTOOD)
 
 
 def test_empty_command_is_ignored(switched, spoken):

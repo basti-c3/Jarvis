@@ -4,8 +4,8 @@ import pytest
 import jarvis.core.CommandRecorder as module
 import jarvis.core.process_command as process_command
 import shared.stt_config as config
-from jarvis.commands import REPLIES
-from jarvis.core.CommandRecorder import CommandRecorder, choose_reply
+from jarvis import replies
+from jarvis.core.CommandRecorder import CommandRecorder
 from jarvis.core.process_command import get_end_pause, prepare_command
 from jarvis.exceptions import QuitJarvis, SttServiceError
 
@@ -86,7 +86,7 @@ def test_ends_when_the_command_is_complete(record, texts, at_wake_word, expected
 def test_replies_once_if_nothing_follows(record, spoken, text):
     command, waited = record([text], at_wake_word=text)
     assert command in ("", "travis")
-    assert len(spoken) == 1 and spoken[0] in REPLIES
+    assert spoken.is_one_of(replies.WAKE_WORD)
     assert waited == pytest.approx(config.REPLY_PAUSE_LENGTH + UNKNOWN, abs=0.1)  # The full time to think after the reply
 
 
@@ -96,13 +96,9 @@ def test_no_reply_during_a_command(record, spoken, texts):
     assert spoken == []
 
 
-def test_replies_are_no_commands_and_change():
-    assert len(set(REPLIES)) == 10
-    for reply in REPLIES:  # The microphone could hear them
+def test_replies_are_no_commands():
+    for reply in replies.WAKE_WORD:  # The microphone could hear them
         assert get_end_pause(reply.lower().strip(".?")) is None
-    chosen = [choose_reply() for _ in range(300)]
-    assert set(chosen) == set(REPLIES)
-    assert all(first != second for first, second in zip(chosen, chosen[1:]))
 
 
 def test_long_command_ends(record):
@@ -116,7 +112,7 @@ def test_shutdown(record):
 
 def test_missing_speech_service(record, spoken):
     assert record(SttServiceError("no answer"))[0] is None
-    assert spoken == ["Sorry Sir, but the speech service is not responding."]
+    assert spoken.is_one_of(replies.NO_SPEECH_RECOGNITION)
 
 
 def test_test_command_needs_no_service():
