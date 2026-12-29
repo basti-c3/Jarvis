@@ -26,7 +26,7 @@ from shared.paths import BASE_DIR
 from tts_service.phonemes import split_languages
 
 XTTS_MODEL = "tts_models/multilingual/multi-dataset/xtts_v2"
-SPEAKER = "jarvis_avg"  # The profile of the voice, in the file speakers_xtts.pth of XTTS
+SPEAKER = "jarvis_avg"  # The voice, made by create_voice_profile.py
 SENTENCES_FILE = Path(__file__).with_name("training_sentences.txt")
 GERMAN_SENTENCES_FILE = Path(__file__).with_name("training_sentences_german.txt")
 MORE_SENTENCES = BASE_DIR / "data" / "voice_training_texts"  # en.txt and de.txt, for example from old books
@@ -160,14 +160,14 @@ class Checker:
         return match, heard, None
 
 
-def speak(tts, checker, text):
+def speak(tts, checker, text, speaker=SPEAKER):
     """Speaks each language on its own, as XTTS cannot mix them. Returns the audio and the worst result of the checks."""
     pieces, results = [], []
     for language, part in split_languages(text):
         if not re.search(r"\w", part):
             continue  # Only the full stop after a German title
         spoken_text = part if language == "en" else part.rstrip(".")  # In German, XTTS may read "Punkt" out loud
-        audio = np.array(tts.tts(text=spoken_text, speaker=SPEAKER, language=language, split_sentences=False), dtype=np.float32)
+        audio = np.array(tts.tts(text=spoken_text, speaker=speaker, language=language, split_sentences=False), dtype=np.float32)
         audio = trim_silence(audio, XTTS_RATE)
         results.append(checker.check(part, audio, language))
         pieces += [audio, np.zeros(int(PAUSE * XTTS_RATE), dtype=np.float32)]
@@ -179,6 +179,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--minutes", type=float, default=10, help="How much speech to have in the end")
     parser.add_argument("--out", type=Path, default=BASE_DIR / "data" / "voice_training")
+    parser.add_argument("--speaker", default=SPEAKER, help="Name of the voice. For another one, use another --out folder")
     args = parser.parse_args()
     wavs = args.out / "wavs"
     wavs.mkdir(parents=True, exist_ok=True)
@@ -212,7 +213,7 @@ def main():
                 count += 1
                 name = f"jarvis_{count:05d}"
                 began = time.time()
-                audio, match, heard, rejected = speak(tts, checker, text)
+                audio, match, heard, rejected = speak(tts, checker, text, args.speaker)
                 duration = len(audio) / XTTS_RATE
                 if not rejected:
                     soundfile.write(wavs / f"{name}.wav", resample_poly(audio, TRAINING_RATE // 150, XTTS_RATE // 150),

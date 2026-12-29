@@ -4,10 +4,14 @@ enough for the Raspberry Pi learns from them. All commands from the `src` folder
 
 | Step | Command | Result |
 |---|---|---|
+| 0. Only for a new voice | `python -m tts_service.text_to_speech_dev.create_voice_profile jarvis_new <folder with recordings>` | a voice profile for XTTS and a sample to listen to |
 | 1. Speak the sentences | `python -m tts_service.text_to_speech_dev.generate_training_data --minutes 190` | `data/voice_training` |
 | 2. Remove bad recordings | `python -m tts_service.text_to_speech_dev.check_training_data` | the same folder, without them |
 | 3. Train | `python -m tts_service.text_to_speech_dev.train_small_voice --minutes 480` | `data/voice_model`, with samples |
 | 4. Make it ready for Jarvis | `python -m tts_service.text_to_speech_dev.export_voice` | `models/jarvis_voice` |
+
+For a new voice, first listen to the sample of step 0. Then add `--speaker jarvis_new --out ../data/voice_training_new`
+to step 1, and give the new folders to the other steps (`--data`, `--out` and `--model`).
 
 For a bigger model, change `SMALL_DECODER` in `train_small_voice.py`, use another `--out` folder and repeat steps 3 and 4.
 Jarvis needs no change, as long as it is the same kind of model (VITS).
