@@ -117,6 +117,13 @@ class SpotifyService:
         """Stop playing music."""
         self.spotify_api.stop()
 
+    def pause_silently(self):
+        """For scenes. Spotify also reports an error if no music is playing, so nothing is said about it."""
+        try:
+            self.spotify_api.stop()
+        except Exception as error:
+            Warn(f"Could not pause the music, maybe nothing is playing: {error}")
+
     @spotify_action(replies.CONTINUE)
     def continue_playing(self):
         self.spotify_api.play()

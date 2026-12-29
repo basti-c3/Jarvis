@@ -122,7 +122,7 @@ def test_test_command_needs_no_service():
 
 
 @pytest.mark.parametrize("command, prepared, expected", [
-    ("play some", False, 1), ("play some", True, 0), ("make a cozy", False, 1), ("turn off the lights", False, 0), ("", False, 0)])
+    ("play some", False, 1), ("play some", True, 0), ("make a cozy", False, 1), ("good night", False, 1), ("turn off the lights", False, 0), ("", False, 0)])
 def test_spotify_is_prepared_early(monkeypatch, command, prepared, expected):
     calls = []
     monkeypatch.setattr(process_command.spotify_service, "is_prepared", lambda: prepared, raising=False)

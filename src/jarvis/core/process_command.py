@@ -14,7 +14,7 @@ from jarvis.spotify.SpotifyService import spotify_service
 # After these words the command certainly goes on: "play something by", "lights to thirty"
 UNFINISHED_ENDINGS = {"play", "a", "an", "the", "some", "by", "from", "to", "at", "of", "and", "my", *NUMBERS}
 MUSIC_WORDS = ("play", *(word for words, _ in MUSIC for word in words),
-               *(word for scene in SCENES if scene.music for word in scene.say if isinstance(word, str)))
+               *(word for scene in SCENES if scene.music or scene.stops_music for word in scene.say if isinstance(word, str)))
 
 
 def correct_pause(command_str):

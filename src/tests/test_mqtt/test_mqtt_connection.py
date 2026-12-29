@@ -9,6 +9,7 @@ from jarvis.mqtt import MqttDevice as device_module
 from jarvis.mqtt.MqttBulb import MqttBulb
 from jarvis.mqtt.MqttError import MqttError
 from jarvis.mqtt.MqttService import mqtt_service
+from jarvis.spotify.SpotifyService import spotify_service
 
 
 def wait_until(condition, timeout=10):
@@ -64,7 +65,8 @@ def bulb(broker):
     device.client.loop_stop()
 
 
-def test_no_success_message_without_broker(spoken):
+def test_no_success_message_without_broker(spoken, monkeypatch):
+    monkeypatch.setattr(spotify_service, "pause_silently", lambda: None)
     assert mqtt_service.execute("good night", None)
     assert spoken.is_one_of(replies.DEVICE_FAILED)
 

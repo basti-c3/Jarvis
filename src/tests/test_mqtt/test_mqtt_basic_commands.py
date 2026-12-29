@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 import jarvis.mqtt.MqttService as mqtt_module
@@ -9,7 +11,8 @@ from jarvis.mqtt.MqttService import get_percent
 from jarvis.spotify.SpotifyService import SpotifyService
 
 MORNING = {"bulb_1": "ON", "bulb_2": "ON", "bulb_3": "ON", "plug_lichterkette_1": "OFF", "plug_lampe_2": "OFF"}
-NIGHT = {topic: "OFF" for topic in MORNING}
+LIGHTS_OFF = {topic: "OFF" for topic in MORNING}
+NIGHT = {**LIGHTS_OFF, "plug_fernseher_3": "OFF"}  # Everything except the kitchen
 COZY = {"bulb_1": "OFF", "bulb_2": "OFF", "bulb_3": "OFF", "plug_lichterkette_1": "ON", "plug_lampe_2": "ON"}
 
 
@@ -19,6 +22,16 @@ def played(monkeypatch):
     links = []
     monkeypatch.setattr(SpotifyService, "play_link", lambda self, link: links.append(link))
     return links
+
+
+@pytest.fixture(autouse=True)
+def paused(monkeypatch):
+    """Whether a scene paused the music. Always active, so that no test pauses real music."""
+    calls = []
+    monkeypatch.setattr(SpotifyService, "pause_silently", lambda self: calls.append(True))
+    monkeypatch.setattr(mqtt_module.threading, "Thread",
+                        lambda target, daemon: SimpleNamespace(start=target))  # At once instead of at the same time
+    return calls
 
 
 @pytest.fixture
@@ -39,19 +52,21 @@ def switched(monkeypatch):
     [
         ("Jarvis, good Morning", MORNING, replies.GOOD_MORNING),
         ("Jarvis, good night", NIGHT, replies.GOOD_NIGHT),
+        ("goodnight", NIGHT, replies.GOOD_NIGHT),
         ("turn on the lights", MORNING, replies.LIGHTS_ON),
-        ("turn the lights off", NIGHT, replies.LIGHTS_OFF),
-        ("turn off the lights in one minute", NIGHT, replies.LIGHTS_OFF),
-        ("turn off the light on the balcony", NIGHT, replies.LIGHTS_OFF),
+        ("turn the lights off", LIGHTS_OFF, replies.LIGHTS_OFF),
+        ("turn off the lights in one minute", LIGHTS_OFF, replies.LIGHTS_OFF),
+        ("turn off the light on the balcony", LIGHTS_OFF, replies.LIGHTS_OFF),
         ("make it cozy", COZY, replies.COZY),
         ("kitchen on", {"plug_kueche_4": "ON"}, replies.DEVICE),
         ("turn off the kitchen, someone left", {"plug_kueche_4": "OFF"}, replies.DEVICE),
         ("kitchen", {"plug_kueche_4": "TOGGLE"}, replies.DEVICE),
     ]
 )
-def test_command_switches_the_right_devices(switched, spoken, played, command, expected, answer):
+def test_command_switches_the_right_devices(switched, spoken, played, paused, command, expected, answer):
     process_command(command)
     assert len(played) == (1 if expected is COZY else 0)
+    assert len(paused) == (1 if expected is NIGHT else 0)
     assert switched == expected
     assert spoken.is_one_of(answer)
 

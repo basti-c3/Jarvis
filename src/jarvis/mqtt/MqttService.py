@@ -1,4 +1,5 @@
 import re
+import threading
 
 from jarvis import replies
 from jarvis.commands import BULBS, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, SCENES
@@ -78,6 +79,8 @@ class MqttService:
         return None
 
     def _run_scene(self, scene):
+        if scene.stops_music:  # At the same time, as finding the player can take a while
+            threading.Thread(target=spotify_service.pause_silently, daemon=True).start()
         self._run(lambda: self._set_scene(scene), scene.answer)
         if scene.music:
             self._play_music(scene)

@@ -18,7 +18,7 @@ from jarvis.spotify.SpotifyCommandTypes import SpotifyCommandType
 class Device:
     topic: str  # Name of the device in Tasmota
     say: tuple = ()  # Words to switch it by voice
-    is_light: bool = False  # Whether "good night" turns it off
+    is_light: bool = False  # Whether "turn off the lights" turns it off
     is_bulb: bool = False  # Bulbs have a color, plugs only on and off
 
 
@@ -32,6 +32,7 @@ class Scene:
     warmth: int = 327  # From 153 (cold white) to 500 (warm white)
     music: str = None  # Link of a Spotify playlist, album or artist (Share > Copy link), played in random order
     music_volume: int = None  # In percent. Without it the volume stays as it is
+    stops_music: bool = False
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,7 @@ DEVICES = {
 
 LIGHTS = tuple(name for name, device in DEVICES.items() if device.is_light)
 BULBS = tuple(name for name, device in DEVICES.items() if device.is_bulb)
+OFF_AT_NIGHT = tuple(name for name in DEVICES if name != "kitchen")
 
 # "Lights to thirty percent" works as well. Bulbs that are off are turned on by all of these
 LIGHT_EFFECTS = ("disco", "party")  # "Stop the disco" is about the lights, not about the music
@@ -95,7 +97,7 @@ SCENES = [
           on=BULBS, off=("fairy lights", "lamp"),
           answer=replies.GOOD_MORNING),
     Scene(say=("good night", "goodnight"),
-          off=LIGHTS,
+          off=OFF_AT_NIGHT, stops_music=True,
           answer=replies.GOOD_NIGHT),
     Scene(say=(("light", "on"),),
           on=BULBS, off=("fairy lights", "lamp"),
