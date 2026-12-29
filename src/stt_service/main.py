@@ -3,21 +3,23 @@ import traceback
 import zmq
 
 from shared.ipc import server
-from stt_service.utils import get_command_text
+from stt_service.utils import SpeechStream
 from shared.utils import STOP_SIGNAL, Warn
 
 
 def serve():
     stt_service_server = server("tcp://127.0.0.1:5555", stream_pattern=zmq.REP)
 
+    stream = SpeechStream()
     while True:
-        msg_bytes = stt_service_server.recv()
-        if STOP_SIGNAL.encode("utf-8") in msg_bytes:
+        # b"start", b"add" with audio or b"finish". The answer is always the text understood so far
+        request, *audio = stt_service_server.recv_multipart()
+        if request == STOP_SIGNAL.encode("utf-8"):
             print("Received stop signal, exiting STT loop")
             break
 
         try:
-            text = get_command_text(msg_bytes)
+            text = {b"start": stream.start, b"add": stream.add, b"finish": stream.finish}[request](*audio)
         except Exception as error:  # One bad request must not take the service down
             Warn(f"ERROR in STT: {error}")
             traceback.print_exc()

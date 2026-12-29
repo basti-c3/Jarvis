@@ -67,6 +67,7 @@ def spotify(monkeypatch, tmp_path, env_file):
     monkeypatch.setattr(api_module, "_spotify_api", None)
     monkeypatch.setattr(api_module.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(api_module, "START_TIMEOUT", 0)
+    monkeypatch.setattr(api_module, "TRACKS_PER_SEARCH", 3)
     monkeypatch.delenv("SPOTIFY_DEVICE", raising=False)
     return fake
 
@@ -279,3 +280,20 @@ def test_one_failed_search_keeps_the_other_songs(spotify, monkeypatch):
     monkeypatch.setattr(requests.Session, "request", request)
     songs = SpotifyApiCommunicationService().get_more_tracks({"name": "Other", "artists": [{"name": "Adele", "id": "adele"}]})
     assert songs == ["spotify:track:0", "spotify:track:1"]
+
+
+def test_prepared_command_does_not_search_the_device_again(spotify):
+    from jarvis.spotify.SpotifyService import SpotifyService
+    service = SpotifyService()
+    assert not service.is_prepared()
+    service.prepare()
+    assert service.is_prepared()
+    service.play_artist("adele")
+    assert len(spotify.sent_to("/v1/me/player/devices")) == 1
+
+
+def test_failed_preparation_is_silent(spotify, spoken):
+    from jarvis.spotify.SpotifyService import SpotifyService
+    spotify.devices = []
+    SpotifyService().prepare()
+    assert spoken == []

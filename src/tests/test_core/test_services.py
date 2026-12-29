@@ -45,12 +45,32 @@ def test_tts_service_survives_errors_and_stops(monkeypatch):
     assert not thread.is_alive()
 
 
+class FakeStream:
+    def start(self):
+        self.text = ""
+        return self.text
+
+    def add(self, audio):
+        fail_on_bad(audio)
+        self.text += audio.decode()
+        return self.text
+
+    def finish(self):
+        return self.text + "."
+
+
 def test_stt_service_survives_errors_and_stops(monkeypatch):
-    address, thread = start_service(monkeypatch, "stt_service", "get_command_text", fail_on_bad)
+    address, thread = start_service(monkeypatch, "stt_service", "SpeechStream", FakeStream)
     monkeypatch.setattr(utils, "STT_ADDRESS", address)
-    assert utils.send_stt_service(b"bad") == ""
-    assert utils.send_stt_service(b"good") == "text"
-    utils.send_stt_service(stop=True)
+    for _ in range(2):  # Every command has its own connection
+        connection = utils.SttConnection()
+        assert connection.request(b"start") == ""
+        assert connection.request(b"add", b"play ") == "play "
+        assert connection.request(b"add", b"bad") == ""
+        assert connection.request(b"add", b"music") == "play music"
+        assert connection.request(b"finish") == "play music."
+        connection.close()
+    utils.stop_stt_service()
     thread.join(5)
     assert not thread.is_alive()
 
@@ -69,5 +89,5 @@ def test_missing_services_are_noticed_quickly(monkeypatch):
     with pytest.raises(TtsServiceError):
         utils.send_tts_service("hello")
     with pytest.raises(SttServiceError):
-        utils.send_stt_service(b"audio")
+        utils.SttConnection().request(b"start")
     assert time.monotonic() - start < 6

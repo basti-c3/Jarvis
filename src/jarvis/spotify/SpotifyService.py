@@ -1,11 +1,27 @@
+import time
+
 from jarvis.Jarvis import jarvis
 from jarvis.spotify.spotify_action import spotify_action
-from jarvis.spotify.SpotifyApiCommunicationService import get_spotify_api
+from jarvis.spotify.SpotifyApiCommunicationService import DEVICE_CACHE_SECONDS, get_spotify_api
 from jarvis.spotify.spoken_names import say_title
 from shared.utils import *
 
 
 class SpotifyService:
+    def __init__(self):
+        self._prepared_at = None
+
+    def is_prepared(self):
+        return self._prepared_at is not None and time.monotonic() - self._prepared_at < DEVICE_CACHE_SECONDS
+
+    def prepare(self):
+        """Connects to Spotify and finds the player, while the command is still spoken."""
+        self._prepared_at = time.monotonic()
+        try:
+            self.spotify_api.connect_device()
+        except Exception as error:  # The command itself tries it again and reports it
+            Warn(f"Could not prepare Spotify: {error}")
+
     @property
     def spotify_api(self):
         # Created at first use, so that a missing Spotify configuration does not disable all the other commands

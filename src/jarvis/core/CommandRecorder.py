@@ -1,0 +1,102 @@
+import numpy as np
+
+import shared.stt_config as config
+from jarvis.core.process_command import get_end_pause, prepare_command
+from jarvis.exceptions import QuitJarvis, SttServiceError
+from jarvis.Jarvis import jarvis
+from jarvis.utils import SttConnection
+from shared.utils import STOP_SIGNAL, Warn
+
+SECONDS_PER_REQUEST = 0.1
+
+
+class CommandRecorder:
+    """
+    Records one command. It is recognized while it is spoken, so that it can end as soon as the text is complete and
+    does not always need a long pause.
+    """
+
+    def __init__(self, audio=np.array([], dtype=np.int16), test_command=None):
+        """:param audio: What was said right before, contains the wake word and maybe the beginning of the command"""
+        self._test_command = test_command
+        self._connection = None
+        self._error = None
+        self._waiting_audio = []  # Not sent yet
+        self._length = 0  # Seconds, with the audio before the wake word
+        self._seconds_since_wake_word = 0
+        self._text = ""
+        if test_command is None:
+            self._connection = SttConnection()
+            self._request(b"start")
+            self._add_audio(audio)
+            self._send_audio()
+        self._text_at_wake_word = self._text
+
+    def add(self, audio_chunk, silence_time):
+        """:return: Whether the command is complete"""
+        self._add_audio(audio_chunk)
+        self._seconds_since_wake_word += len(audio_chunk) / config.AUDIO_RATE
+        if sum(map(len, self._waiting_audio)) >= SECONDS_PER_REQUEST * config.AUDIO_RATE:
+            self._send_audio()
+            prepare_command(self._command)
+
+        if (silence_time >= config.KNOWN_COMMAND_END_PAUSE_LENGTH and self._is_new_command()
+                and silence_time >= get_end_pause(self._command)):
+            print("Command is complete.")
+            return True
+        if (silence_time >= config.COMMAND_END_PAUSE_LENGTH
+                and self._seconds_since_wake_word >= config.INITIAL_PAUSE_TIME + config.COMMAND_END_PAUSE_LENGTH):
+            print("Detected pause in speech. Ending command capture...")
+            return True
+        if self._length > config.MAX_COMMAND_LENGTH:
+            print(f"Maximum command length of {config.MAX_COMMAND_LENGTH} was reached. Ending command capture...")
+            return True
+        return False
+
+    def finish(self):
+        """:return: The command, or None if the speech service does not answer"""
+        if self._test_command is not None:
+            return self._test_command
+        self._send_audio()
+        self._request(b"finish")
+        self.close()
+        if self._error:
+            Warn(self._error)
+            jarvis.say("Sorry Sir, but the speech service is not responding.")
+            return None
+        if STOP_SIGNAL in self._text:
+            raise QuitJarvis()
+        print(f"Command: {self._command}")
+        return self._command
+
+    def close(self):
+        if self._connection:
+            self._connection.close()
+            self._connection = None
+
+    @property
+    def _command(self):
+        """The text after the wake word, or all of it if the wake word was understood as something else."""
+        before, keyword, after = self._text.partition(config.KEYWORD)
+        return (after if keyword else before).strip()
+
+    def _is_new_command(self):
+        """Without the wake word in the text, a command can also be something that was said before it."""
+        return config.KEYWORD in self._text or self._text != self._text_at_wake_word
+
+    def _add_audio(self, audio):
+        self._waiting_audio.append(audio)
+        self._length += len(audio) / config.AUDIO_RATE
+
+    def _send_audio(self):
+        audio, self._waiting_audio = self._waiting_audio, []
+        if audio:
+            self._request(b"add", np.concatenate(audio).astype(np.int16).tobytes())
+
+    def _request(self, *parts):
+        if self._connection is None or self._error:
+            return
+        try:
+            self._text = self._connection.request(*parts).lower()
+        except SttServiceError as error:
+            self._error = error

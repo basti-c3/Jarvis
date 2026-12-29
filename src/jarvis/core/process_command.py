@@ -1,38 +1,19 @@
 import re
-
-import numpy as np
+import threading
 
 import shared.stt_config as config
-from jarvis.commands import FULL_VOLUME, LIGHT_EFFECTS, LOUDER, MUSIC, QUIETER, VOLUME_ANSWER, VOLUME_STEP
+from jarvis.commands import FULL_VOLUME, LIGHT_EFFECTS, LOUDER, MUSIC, QUIETER, SCENES, VOLUME_ANSWER, VOLUME_STEP
 from jarvis.Jarvis import jarvis
 from jarvis.core.music_volume import music_volume
-from jarvis.core.transcribe_command import transcribe_command
-from jarvis.mqtt.MqttService import get_percent, mqtt_service
+from jarvis.mqtt.MqttService import NUMBERS, get_percent, mqtt_service
 from jarvis.spotify.SpotifyCommand import SpotifyCommand
 from jarvis.spotify.SpotifyCommandTypes import SpotifyCommandType
+from jarvis.spotify.SpotifyService import spotify_service
 
-
-def record_command(audio_buffer: np.array, new_audio_chunk: np.array, detected_silence_time: int, test_command=None):
-    audio_buffer = np.concatenate((audio_buffer, new_audio_chunk))
-
-    is_end_of_command = detected_silence_time >= config.COMMAND_END_PAUSE_LENGTH
-
-    command_length_exceeded = len(audio_buffer) > config.AUDIO_RATE * config.MAX_COMMAND_LENGTH
-    if is_end_of_command or command_length_exceeded:
-        if is_end_of_command:
-            print("Detected pause in speech. Ending command capture...")
-        else:
-            print(f"Maximum command length of {config.MAX_COMMAND_LENGTH} was reached. Ending command capture...")
-        if test_command is None:
-            command_str = transcribe_command(audio_buffer)
-            print(f"Command: {command_str}")
-        else:
-            command_str = test_command
-
-        if command_str is not None:
-            process_command(command_str)  # Process command
-        return True, audio_buffer
-    return False, audio_buffer
+# After these words the command certainly goes on: "play something by", "lights to thirty"
+UNFINISHED_ENDINGS = {"play", "a", "an", "the", "some", "by", "from", "to", "at", "of", "and", "my", *NUMBERS}
+MUSIC_WORDS = ("play", *(word for words, _ in MUSIC for word in words),
+               *(word for scene in SCENES if scene.music for word in scene.say if isinstance(word, str)))
 
 
 def correct_pause(command_str):
@@ -99,6 +80,28 @@ def change_music_volume(volume_change):
         jarvis.say("Sorry Sir, I could not change the volume of the music.")
     else:
         jarvis.say(VOLUME_ANSWER.format(percent=percent))
+
+
+def get_end_pause(command_str):
+    """How many seconds of silence end the command, depending on whether it can already be complete."""
+    command_str = correct_pause(command_str.strip())
+    words = command_str.split()
+    if words and words[-1] not in UNFINISHED_ENDINGS:
+        switch_state = get_switch_state(command_str)
+        music_command = get_music_command(command_str, switch_state)
+        if get_volume_change(command_str) or (music_command and isinstance(music_command.type, SpotifyCommandType)):
+            return config.KNOWN_COMMAND_END_PAUSE_LENGTH
+        if music_command:
+            return config.PLAY_COMMAND_END_PAUSE_LENGTH
+        if mqtt_service.find_action(command_str, switch_state):
+            return config.KNOWN_COMMAND_END_PAUSE_LENGTH
+    return config.INITIAL_PAUSE_TIME + config.COMMAND_END_PAUSE_LENGTH
+
+
+def prepare_command(command_str):
+    """Called while the command is still spoken. Looks for the Spotify player as soon as it is about music."""
+    if any(word in command_str for word in MUSIC_WORDS) and not spotify_service.is_prepared():
+        threading.Thread(target=spotify_service.prepare, daemon=True).start()
 
 
 def process_command(command_str):

@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import threading
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -20,11 +21,12 @@ from shared.utils import *
 
 
 REQUEST_TIMEOUT = (5, 10)  # Seconds to connect / to answer. Without it a lost connection blocks Jarvis forever
-DEVICE_CACHE_SECONDS = 10  # Long enough for one command, devices come and go between commands
+DEVICE_CACHE_SECONDS = 20  # Long enough for one command, devices come and go between commands
 
 
 CONNECTION_REUSE_SECONDS = 30  # A connection that was not used for longer could be dead
 MORE_TRACKS_SEARCHES = 4
+TRACKS_PER_SEARCH = 5  # Spotify returns no more at once, although 10 are asked for
 START_TIMEOUT = 6  # Seconds until the music has to play
 
 
@@ -72,6 +74,7 @@ class SpotifyApiCommunicationService:
         # Connect device
         self.device_id = None
         self._device_found_at = None
+        self._device_lock = threading.Lock()  # A command waits for the search that was started while it was spoken
 
         self._session = None
         self._session_used_at = None
@@ -85,7 +88,14 @@ class SpotifyApiCommunicationService:
         self._session_used_at = now
         return self._session
 
+    def connect_device(self):
+        self._ensure_device_connected()
+
     def _ensure_device_connected(self):
+        with self._device_lock:
+            self._find_device()
+
+    def _find_device(self):
         """
         Look for a device to play at. If SPOTIFY_DEVICE is set (by pi/setup_spotify.sh), always use the device with
         that name, otherwise preferably the one that is currently active.
@@ -356,12 +366,9 @@ class SpotifyApiCommunicationService:
                     return []
                 return results.get('tracks', {}).get('items', [])
 
-            # Spotify only returns a few songs at once. The first answer shows how many, then get the others together
-            pages = [search(0)]
-            if pages[0]:
-                offsets = [len(pages[0]) * number for number in range(1, MORE_TRACKS_SEARCHES)]
-                with ThreadPoolExecutor(max_workers=len(offsets)) as pool:
-                    pages += pool.map(search, offsets)
+            offsets = [TRACKS_PER_SEARCH * number for number in range(MORE_TRACKS_SEARCHES)]
+            with ThreadPoolExecutor(max_workers=len(offsets)) as pool:
+                pages = list(pool.map(search, offsets))
             for others in pages:
                 for other in others:
                     if other and artist['id'] in [a['id'] for a in other['artists']]:  # Not only a similar name

@@ -49,10 +49,17 @@ class MqttService:
 
     def execute(self, command_str, switch_state):
         """Executes the command if it is about a device or a scene. Returns whether it is."""
+        action = self.find_action(command_str, switch_state)
+        if action is None:
+            return False
+        action()
+        return True
+
+    def find_action(self, command_str, switch_state):
+        """A function that executes the command, or None if it is not about a device or a scene."""
         for name, device in DEVICES.items():
             if any(word in command_str for word in device.say):
-                self._run(lambda: self._switch_device(name, switch_state), DEVICE_ANSWER)
-                return True
+                return lambda: self._run(lambda: self._switch_device(name, switch_state), DEVICE_ANSWER)
         change = next((change for change in LIGHT_CHANGES
                        if any(re.search(rf"\b{word}\b", command_str) for word in change.say)), None)
         if re.search(r"\boff\b", command_str) and not any(word in command_str for word in LIGHT_EFFECTS):
@@ -60,18 +67,19 @@ class MqttService:
         percent = get_percent(command_str)
         if percent is not None and not re.search(r"\b(volume|music)\b", command_str):
             color = [step for step in change.send if not step[0].startswith("Dimmer")] if change else []
-            self._run(lambda: self._send_to_bulbs(color + [("Dimmer", percent)]), BRIGHTNESS_ANSWER.format(percent=percent))
-            return True
+            return lambda: self._run(lambda: self._send_to_bulbs(color + [("Dimmer", percent)]),
+                                     BRIGHTNESS_ANSWER.format(percent=percent))
         if change:
-            self._run(lambda: self._send_to_bulbs(change.send), change.answer)
-            return True
+            return lambda: self._run(lambda: self._send_to_bulbs(change.send), change.answer)
         for scene in SCENES:
             if any(_is_said(trigger, command_str, switch_state) for trigger in scene.say):
-                self._run(lambda: self._set_scene(scene), scene.answer)
-                if scene.music:
-                    self._play_music(scene)
-                return True
-        return False
+                return lambda: self._run_scene(scene)
+        return None
+
+    def _run_scene(self, scene):
+        self._run(lambda: self._set_scene(scene), scene.answer)
+        if scene.music:
+            self._play_music(scene)
 
     @staticmethod
     def _run(action, answer):
