@@ -60,6 +60,43 @@ def test_volume_changed_by_the_user_is_kept(player):
     assert player.volume == 25
 
 
+def test_new_volume_is_used_after_the_answer(player):
+    new_volumes = []
+    music = MusicVolume()
+    music.turn_down()
+    new_volumes.append(music.change(lambda volume: volume + 10))
+    assert player.volume == 16  # Still quiet, as Jarvis answers now
+    new_volumes.append(music.change(lambda volume: volume + 10))
+    music.turn_up()
+    music._worker.submit(lambda: None).result()
+    assert new_volumes == [50, 60] and player.changes == [16, 60]
+
+
+@pytest.mark.parametrize("status", ["playing", "paused"])
+def test_volume_can_be_changed_without_turning_down(player, status):
+    player.status = status
+    assert MusicVolume().change(lambda volume: 250) == 100
+    assert player.volume == 100
+
+
+def test_change_starts_at_the_volume_set_by_the_user(player):
+    music = MusicVolume()
+    music.turn_down()
+    music._worker.submit(lambda: None).result()
+    player.volume = 25
+    assert music.change(lambda volume: volume + 10) == 35
+    music.turn_up()
+    music._worker.submit(lambda: None).result()
+    assert player.volume == 35
+
+
+def test_change_without_a_working_player(player, monkeypatch, tmp_path):
+    player.broken = True
+    assert MusicVolume().change(lambda volume: 50) is None
+    monkeypatch.setattr(module, "SOLOIST_PATH", str(tmp_path / "missing"))
+    assert MusicVolume().change(lambda volume: 50) is None
+
+
 def test_paused_music_gets_its_volume_back(player):
     use("turn_down", lambda: setattr(player, "status", "paused"), "turn_up")
     assert player.volume == 40

@@ -3,10 +3,11 @@ import re
 import numpy as np
 
 import shared.stt_config as config
-from jarvis.commands import LIGHT_EFFECTS, MUSIC
+from jarvis.commands import FULL_VOLUME, LIGHT_EFFECTS, LOUDER, MUSIC, QUIETER, VOLUME_ANSWER, VOLUME_STEP
 from jarvis.Jarvis import jarvis
+from jarvis.core.music_volume import music_volume
 from jarvis.core.transcribe_command import transcribe_command
-from jarvis.mqtt.MqttService import mqtt_service
+from jarvis.mqtt.MqttService import get_percent, mqtt_service
 from jarvis.spotify.SpotifyCommand import SpotifyCommand
 from jarvis.spotify.SpotifyCommandTypes import SpotifyCommandType
 
@@ -69,12 +70,48 @@ def get_music_command(command_str, switch_state):
     return spotify_command
 
 
+def get_volume_change(command_str):
+    """A function that turns the current music volume into the new one, or None if the command is not about the volume."""
+    def is_said(patterns):
+        return any(re.search(rf"\b({pattern})\b", command_str) for pattern in patterns)
+
+    if 'play' in command_str and not re.fullmatch(r"play (it |the music )?(louder|quieter|softer)", command_str):
+        return None  # "play louder than words" is a song
+    if is_said(("lights?", "likes", "bulbs?", "speak", "talk", "your", "voice")):
+        return None  # Not about the music
+    if any(word in command_str for words, _ in MUSIC for word in words):
+        return None  # "stop the music, it is too loud"
+    percent = get_percent(command_str)
+    if percent is not None and is_said(("volume", "music")) and not is_said(("louder", "quieter", "softer")):
+        return lambda volume: percent
+    if is_said(FULL_VOLUME):
+        return lambda volume: 100
+    if is_said(LOUDER):
+        return lambda volume: max(volume * VOLUME_STEP, volume + 2)  # Also louder if it is almost silent
+    if is_said(QUIETER):
+        return lambda volume: max(volume / VOLUME_STEP, min(volume, 1))  # Never silent
+    return None
+
+
+def change_music_volume(volume_change):
+    percent = music_volume.change(volume_change)
+    if percent is None:
+        jarvis.say("Sorry Sir, I could not change the volume of the music.")
+    else:
+        jarvis.say(VOLUME_ANSWER.format(percent=percent))
+
+
 def process_command(command_str):
     command_str = command_str.lower().strip()
     if not command_str:
         return  # Nothing was said, most likely a false wake word detection
     command_str = correct_pause(command_str)
     switch_state = get_switch_state(command_str)
+
+    volume_change = get_volume_change(command_str)
+    if volume_change:
+        change_music_volume(volume_change)
+        return
 
     music_command = get_music_command(command_str, switch_state)
     if music_command:

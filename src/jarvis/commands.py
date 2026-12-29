@@ -106,6 +106,15 @@ SCENES = [
           answer="Enjoy a comfortable evening!"),
 ]
 
+# Only the music, not the voice of Jarvis. "Volume to thirty percent" works as well. Regular expressions are possible
+VOLUME_ANSWER = "The music is now at {percent} percent."
+VOLUME_STEP = 1.5  # "Louder" multiplies the volume by this, "quieter" divides it
+LOUDER = ("louder", "turn(ed)? up", "(turn|turned) (it|the music|the volume) up", "(volume|music) up",
+          "(increase|raise) the (volume|music)", "too? quiet")
+QUIETER = ("quieter", "softer", "turn(ed)? down", "(turn|turned) (it|the music|the volume) down", "(volume|music) down",
+           "(decrease|reduce|lower|load) the (volume|music)", "too? loud")  # "Lower" is understood as "load"
+FULL_VOLUME = ("(full|maximum) volume",)
+
 # Everything else with the word "play" searches for music, see SpotifyCommand
 MUSIC = [
     (("stop", "pause"), SpotifyCommandType.stop),

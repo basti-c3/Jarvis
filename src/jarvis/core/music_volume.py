@@ -1,4 +1,7 @@
-"""Turns down the music of the Spotify player on this machine (pi/setup_spotify.sh) while Jarvis listens and answers."""
+"""
+Volume of the Spotify player on this machine (pi/setup_spotify.sh). The music is turned down while Jarvis listens and
+answers, and can be changed with a command. The volume of Jarvis himself is JARVIS_VOLUME in the .env file.
+"""
 import json
 import os
 import subprocess
@@ -53,6 +56,16 @@ class MusicVolume:
     def turn_up(self):
         self._run(self._turn_up)
 
+    def change(self, get_new_volume):
+        """
+        Waits until it is done. While the music is turned down, the new volume is used as soon as it is turned up again.
+        :param get_new_volume: Gets the normal volume in percent and returns the new one
+        :return: The new volume, or None if it could not be changed
+        """
+        if not os.path.exists(SOLOIST_PATH):
+            return None
+        return self._worker.submit(self._safely, lambda: self._change(get_new_volume)).result()
+
     def _run(self, action):
         if os.path.exists(SOLOIST_PATH):
             self._worker.submit(self._safely, action)
@@ -60,9 +73,22 @@ class MusicVolume:
     @staticmethod
     def _safely(action):
         try:
-            action()
+            return action()
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             Warn(f"Could not change the music volume: {getattr(error, 'stderr', '') or error}")
+
+    def _change(self, get_new_volume):
+        volume = _find(json.loads(_soloist("now", "--json")), "volume")
+        if volume is None:
+            raise ValueError("The player did not say its volume")
+        is_turned_down = self._normal_volume is not None and volume == self._quiet_volume
+        new_volume = max(0, min(100, round(get_new_volume(self._normal_volume if is_turned_down else volume))))
+        if is_turned_down:
+            self._normal_volume = new_volume
+        else:
+            _soloist("volume", str(new_volume))
+            self._normal_volume = None
+        return new_volume
 
     def _turn_down(self):
         if self._normal_volume is not None:

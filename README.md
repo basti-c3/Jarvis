@@ -34,7 +34,7 @@ Undo it with `--remove`.
 |---|---|
 | Logs | `sudo journalctl -f _SYSTEMD_USER_UNIT=jarvis.service _SYSTEMD_USER_UNIT=jarvis-stt.service _SYSTEMD_USER_UNIT=jarvis-tts.service` |
 | Restart | `systemctl --user restart jarvis` |
-| Volume | change `JARVIS_VOLUME` (percent) in `~/Jarvis/.env`, works without a restart |
+| Volume of Jarvis' voice | change `JARVIS_VOLUME` (percent) in `~/Jarvis/.env`, works without a restart |
 | Music volume after a start | change `MUSIC_VOLUME` (percent, 20 if not set) in `~/Jarvis/.env`, then `systemctl --user restart jarvis-spotify` |
 | Music while Jarvis listens | change `MUSIC_VOLUME_LISTENING` (percent of the normal volume, 40 if not set) in `~/Jarvis/.env`, works without a restart |
 | Another voice | copy `models/jarvis_voice` to the Pi again, then restart |
@@ -53,6 +53,8 @@ All of them are in one list: [commands.py](src/jarvis/commands.py). A new plug o
 The bulbs also understand: "lights to thirty percent", "brighter", "darker", "dim the lights", "warmer", "colder",
 "warm light", "cold light", "neutral light", "make it chill", colors like "blue light at thirty percent", "disco mode" and
 "stop the disco".
+
+The volume of the music, not of Jarvis: "louder", "quieter", "turn the music up", "turn the music down", "volume to thirty percent".
 
 ## TODOs
 1. Test the following githubs 
