@@ -146,6 +146,21 @@ DISCO_OFF = (
 )
 
 # ---------- Scenes ----------
+POWER_ON = (  # TV and workstation
+    "The power is on, Sir.",
+    "Unlimited power, Sir!",
+    "Time to work, Sir. Or not.",
+    "With great power comes a great bill, Sir.",
+    "Feel the electricity, Sir!",
+)
+POWER_OFF = (
+    "The power is off, Sir.",
+    "Unplugged, Sir.",
+    "No more screens for today, Sir.",
+    "Your eyes will thank you, Sir.",
+    "Try reading a book, Sir.",
+    "The TV will miss you, Sir.",
+)
 GOOD_MORNING = (
     "Good morning, Sir!",
     "Good morning, Sir. I hope you slept well.",
@@ -162,6 +177,20 @@ GOOD_NIGHT = (
     "Rest well, Sir. See you tomorrow.",
     "Good night, Sir. I will count the sheep.",
     "Good night, Sir. No snoring, please.",
+)
+LUMOS = (
+    "You are a wizard, Sir.",
+    "Ten points for you, Sir.",
+    "Hogwarts would be proud.",
+    "Magic is just electricity, Sir.",
+)
+GOODBYE = (  # You leave. Jarvis himself keeps running
+    "Goodbye, Sir. I will guard the apartment.",
+    "Goodbye, Sir. Do not forget your keys.",
+    "Goodbye, Sir. Finally, some time alone.",
+    "Goodbye, Sir. I will miss you a little.",
+    "Goodbye, Sir. No parties while you are gone. I promise.",
+    "Goodbye, Sir. I will tell the plants you love them.",
 )
 COZY = (
     "Make yourself comfortable, Sir.",

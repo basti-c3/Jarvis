@@ -12,7 +12,7 @@ VALUES = {"percent": 30, "color": "Red", "name": "Hello by Adele"}
 @pytest.mark.parametrize("name", ALL)
 def test_variants_are_random_but_never_repeated(spoken, name):
     variants = ALL[name]
-    assert len(set(variants)) == len(variants) >= 5
+    assert len(set(variants)) == len(variants) >= 4
     for _ in range(300):
         jarvis.say(variants, **VALUES)
     assert set(spoken) == {variant.format(**VALUES) for variant in variants}

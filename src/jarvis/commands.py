@@ -45,7 +45,7 @@ class LightChange:
 DEVICES = {
     "fairy lights": Device("plug_lichterkette_1", is_light=True),
     "lamp": Device("plug_lampe_2", is_light=True),
-    "tv": Device("plug_fernseher_3"),
+    "tv": Device("plug_fernseher_3"),  # TV and workstation, see POWER
     "kitchen": Device("plug_kueche_4", say=("kitchen",)),
     "bulb 1": Device("bulb_1", is_light=True, is_bulb=True),
     "bulb 2": Device("bulb_2", is_light=True, is_bulb=True),
@@ -89,6 +89,13 @@ LIGHT_CHANGES += [LightChange(say=(name, *words), send=(("Color2", code),),
                               answer=tuple(reply.format(color=name.capitalize()) for reply in replies.COLOR))
                   for name, (code, *words) in COLORS.items()]  # Color2 keeps the brightness
 
+# Scenes instead of "say" of the device, as that would toggle: "I need power" must never switch it off
+POWER = ("power", "workstation", "work station", "tv", "television")
+
+# The speech recognition does not know the word "Lumos". This is what it understands instead
+LUMOS = ("lumos", "loomis", "rumors", "bloomers", "limos", "lamos", "lumbers", "lou mos", "low mos", "blue mos",
+         "jarvis most", "jarvis loss")
+
 SCENES = [
     Scene(say=("chill", "relax"),
           on=BULBS, brightness=20, warmth=450,
@@ -99,6 +106,9 @@ SCENES = [
     Scene(say=("good night", "goodnight"),
           off=OFF_AT_NIGHT, stops_music=True,
           answer=replies.GOOD_NIGHT),
+    Scene(say=("goodbye", "good bye", "bye bye"),  # Jarvis himself keeps running
+          off=tuple(DEVICES), stops_music=True,
+          answer=replies.GOODBYE),
     Scene(say=(("light", "on"),),
           on=BULBS, off=("fairy lights", "lamp"),
           answer=replies.LIGHTS_ON),
@@ -110,6 +120,15 @@ SCENES = [
           music="https://open.spotify.com/playlist/5aFhzstqyUPMzW733NVvlG",  # Ludovico Einaudi Best Of
           music_volume=40,
           answer=replies.COZY),
+    Scene(say=LUMOS,
+          on=BULBS,
+          answer=replies.LUMOS),
+    Scene(say=tuple((word, "off") for word in POWER),
+          off=("tv",),
+          answer=replies.POWER_OFF),
+    Scene(say=POWER,
+          on=("tv",),
+          answer=replies.POWER_ON),
 ]
 
 # Only the music, not the voice of Jarvis. "Volume to thirty percent" works as well. Regular expressions are possible

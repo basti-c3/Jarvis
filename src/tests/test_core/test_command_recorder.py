@@ -15,7 +15,7 @@ UNKNOWN = config.INITIAL_PAUSE_TIME + config.COMMAND_END_PAUSE_LENGTH
 
 
 @pytest.mark.parametrize("command, pause", [
-    ("louder", KNOWN), ("turn off the lights", KNOWN), ("kitchen", KNOWN), ("make a cozy", KNOWN), ("stop", KNOWN),
+    ("louder", KNOWN), ("turn off the lights", KNOWN), ("kitchen", KNOWN), ("i need power", KNOWN), ("goodbye", KNOWN), ("make a cozy", KNOWN), ("stop", KNOWN),
     ("skip this song", KNOWN), ("pass", KNOWN), ("lights to thirty percent", KNOWN), ("volume to ten percent", KNOWN),
     ("blue light", KNOWN), ("disco mode", KNOWN),
     ("play some eminem", PLAY), ("travis play some imagine dragons", PLAY),
@@ -122,7 +122,7 @@ def test_test_command_needs_no_service():
 
 
 @pytest.mark.parametrize("command, prepared, expected", [
-    ("play some", False, 1), ("play some", True, 0), ("make a cozy", False, 1), ("good night", False, 1), ("turn off the lights", False, 0), ("", False, 0)])
+    ("play some", False, 1), ("play some", True, 0), ("make a cozy", False, 1), ("good night", False, 1), ("goodbye", False, 1), ("turn off the lights", False, 0), ("", False, 0)])
 def test_spotify_is_prepared_early(monkeypatch, command, prepared, expected):
     calls = []
     monkeypatch.setattr(process_command.spotify_service, "is_prepared", lambda: prepared, raising=False)
