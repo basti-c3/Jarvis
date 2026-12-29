@@ -1,81 +1,138 @@
 # Jarvis
 
-## Description
-Welcome to our project! This is a try to create JARVIS model in Python.
+A voice assistant for the Raspberry Pi that switches the lights, plays music from Spotify and answers with the dry humor
+of a butler.
 
-## Contributing
-We welcome any and all contributions! Here are some ways you can get started:
-1. Report bugs: If you encounter any bugs, please let us know. Open up an issue and let us know the problem.
-2. Contribute code: If you are a developer and want to contribute, follow the instructions below to get started!
-3. Suggestions: If you don't want to code but have some awesome ideas, open up an issue explaining some updates or imporvements you would like to see!
-4. Documentation: If you see the need for some additional documentation, feel free to add some!
+![Jarvis](https://crops.giga.de/b1/d4/ff/c06d4d4eef2e563918c6cfd9bc_YyAyMTA1eDExODQrMTcrOAJyZSAxOTIwIDEwODADYjRjZDRmNTljZmI=.jpg)
 
+- **Private:** the wake word, the speech recognition and the voice run on the Pi. Only Spotify needs the internet.
+- **Fast:** commands are recognized while you are still speaking.
+- **Own voice:** a small model trained for Jarvis, which can say any text in English and German names of songs.
+- **Never boring:** every answer has several variants, and he never says the same one twice in a row.
 
+## What you can say
+Start with "Jarvis". Go on without a pause, or wait for his reply first.
 
+| Topic | Examples |
+|---|---|
+| Lights | "turn on the lights", "turn off the lights", "kitchen on" |
+| Brightness | "brighter", "darker", "dim the lights", "lights to thirty percent" |
+| Color | "warmer", "colder", "warm light", "neutral light", "blue light at thirty percent" |
+| Party | "disco mode", "stop the disco" |
+| TV and workstation | "turn on the TV", "I need power", "turn off the power" |
+| Play music | "play Skyfall by Adele", "play something from Eminem", "play album Thriller", "play some chilling music" |
+| Control music | "stop", "continue", "skip this song", "repeat", "repeat off" |
+| Music volume | "louder", "quieter", "volume to thirty percent" |
 
-## Raspberry Pi
-Needs a 64 bit Raspberry Pi OS, the Anker speaker with microphone and internet.
+**Scenes**
 
-1. On the Pi, get the code: `git clone <repository> ~/Jarvis` (or `git pull` in the existing folder)
-2. On your computer, in the Jarvis folder, copy what is not in git, the settings and the voice:
+| Say | What happens |
+|---|---|
+| "good morning" | The bulbs go on, the fairy lights and the lamp off |
+| "make it cozy" | Only the fairy lights and the lamp are on, with quiet piano music |
+| "make it chill" | The bulbs give a dark, warm light |
+| "good night" | Everything except the kitchen goes off and the music pauses |
+| "goodbye" | Everything goes off, also the kitchen, and the music pauses |
+
+"Protocol suicide" shuts down Jarvis himself.
+
+## What you need
+- A Raspberry Pi with a 64 bit Raspberry Pi OS and Python 3.10 or newer. Jarvis runs on a Raspberry Pi 5
+- An Anker PowerConf speaker with microphone
+- For the lights: bulbs and plugs with [Tasmota](https://tasmota.github.io/docs/) and an MQTT broker, for example Mosquitto on the Pi
+- For the music: Spotify Premium
+- A voice in `models/jarvis_voice`. It is not part of this repository, see [Voice](#voice)
+
+## Setup
+1. On the Pi, get the code:
+   ```bash
+   git clone https://github.com/basti-c3/Jarvis.git ~/Jarvis
    ```
+2. On your computer, copy [pi/env.example](pi/env.example) to `.env` in the Jarvis folder and fill in the [settings](#settings).
+   For Spotify, install the packages with `pip install -e .` and double-click `spotify_login.bat` (Windows).
+3. On your computer, in the Jarvis folder, copy the settings and the voice to the Pi:
+   ```bash
    scp .env <user>@jarvis.local:Jarvis/.env
    scp -r models/jarvis_voice <user>@jarvis.local:Jarvis/models/
    ```
-3. On the Pi: `bash ~/Jarvis/pi/setup.sh`
+4. On the Pi, install everything. This also checks it and starts Jarvis now and at every boot:
+   ```bash
+   bash ~/Jarvis/pi/setup.sh
+   ```
+5. Optional, to play the music on the Anker: this makes the Pi a Spotify player called "Jarvis". It needs your own
+   [Soloist API key](https://developer.spotify.com/dashboard/soloist). Undo it with `--remove`.
+   ```bash
+   bash ~/Jarvis/pi/setup_spotify.sh
+   ```
 
-The setup installs everything, checks it and starts Jarvis now and at every boot. Run it again after every `git pull`.
+**Update:** `cd ~/Jarvis && git pull && bash pi/setup.sh`
 
-**Music on the Anker:** `bash ~/Jarvis/pi/setup_spotify.sh` makes the Pi a Spotify player called "Jarvis" and lets Jarvis
-always play there. It needs Spotify Premium and your own [Soloist API key](https://developer.spotify.com/dashboard/soloist).
-Undo it with `--remove`.
+## Settings
+All of them are in the file `.env`, which never belongs into git.
+
+| Setting | Meaning |
+|---|---|
+| `JARVIS_VOLUME` | Volume of his voice in percent |
+| `MUSIC_VOLUME` | Volume of the music after a start in percent, 20 if not set |
+| `MUSIC_VOLUME_LISTENING` | Volume of the music while Jarvis listens, in percent of the normal volume, 40 if not set |
+| `MQTT_BROKER`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD` | The MQTT broker of the lights |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | Your app from the [Spotify dashboard](https://developer.spotify.com/dashboard), with the redirect URI `http://127.0.0.1:3000/callback` |
+| `SPOTIFY_REFRESH_TOKEN` | Filled in by `spotify_login.bat` |
+
+`JARVIS_VOLUME` and `MUSIC_VOLUME_LISTENING` work at once. After a change of `MUSIC_VOLUME`, run
+`systemctl --user restart jarvis-spotify`, for the others `systemctl --user restart jarvis`.
+
+## Everyday use
+All of these run on the Pi, except for the Spotify login.
 
 | | |
 |---|---|
-| Logs | `sudo journalctl -f _SYSTEMD_USER_UNIT=jarvis.service _SYSTEMD_USER_UNIT=jarvis-stt.service _SYSTEMD_USER_UNIT=jarvis-tts.service` |
 | Restart | `systemctl --user restart jarvis` |
-| Volume of Jarvis' voice | change `JARVIS_VOLUME` (percent) in `~/Jarvis/.env`, works without a restart |
-| Music volume after a start | change `MUSIC_VOLUME` (percent, 20 if not set) in `~/Jarvis/.env`, then `systemctl --user restart jarvis-spotify` |
-| Music while Jarvis listens | change `MUSIC_VOLUME_LISTENING` (percent of the normal volume, 40 if not set) in `~/Jarvis/.env`, works without a restart |
-| Another voice | copy `models/jarvis_voice` to the Pi again, then restart |
-| Say anything | `cd ~/Jarvis/src; ../.venv/bin/python -m tts_service.voice "Good evening, Sir."` |
 | Stop | `systemctl --user stop jarvis` |
-| Check | `systemctl --user stop jarvis; cd ~/Jarvis; .venv/bin/python -m jarvis.check` |
-| Spotify login expired | double-click `spotify_login.bat` on your computer |
+| Logs | `sudo journalctl -f _SYSTEMD_USER_UNIT=jarvis.service _SYSTEMD_USER_UNIT=jarvis-stt.service _SYSTEMD_USER_UNIT=jarvis-tts.service` |
+| Find problems | `systemctl --user stop jarvis; cd ~/Jarvis; .venv/bin/python -m jarvis.check` |
+| Say anything | `cd ~/Jarvis/src; ../.venv/bin/python -m tts_service.voice "Good evening, Sir."` |
+| Spotify login expired | double-click `spotify_login.bat` on your computer, it also copies the login to the Pi |
 
-## Voice
+## Make it your own
+- **Devices, commands and scenes** are in [commands.py](src/jarvis/commands.py). A new plug or lamp is one new line, and
+  needs the topic you set in Tasmota. A scene can also start music, with `music="<Spotify link>"` and
+  `music_volume=40`, or pause it with `stops_music=True`.
+- **Everything Jarvis says** is in [replies.py](src/jarvis/replies.py). Add, change or remove any line, but keep at least
+  five for each answer.
+
+### Voice
 Jarvis can say any text: `jarvis.say("Good evening, Sir.")`. German parts are marked: `"Playing [de]Ein Kompliment[/de]."`
-Training a new voice: [Readme](src/tts_service/text_to_speech_dev/Readme.md)
 
-## Commands and devices
-All of them are in one list: [commands.py](src/jarvis/commands.py). What Jarvis answers is in [replies.py](src/jarvis/replies.py). A new plug or lamp is one new line there.
+You can train a voice from recordings. This needs a computer with an NVIDIA graphics card and takes several hours:
+[Training the voice](src/tts_service/text_to_speech_dev/Readme.md).
 
-The bulbs also understand: "lights to thirty percent", "brighter", "darker", "dim the lights", "warmer", "colder",
-"warm light", "cold light", "neutral light", "make it chill", colors like "blue light at thirty percent", "disco mode" and
-"stop the disco".
-
-The plug of the TV and the workstation: "turn on the TV", "turn on the workstation", "I need power", "turn off the power".
-
-"Good night" switches off everything except the kitchen and pauses the music, "goodbye" also the kitchen. Jarvis himself keeps running. "Make it cozy" also starts music. Any scene can do that with `music="<Spotify link>"` and `music_volume=40`.
-
-The volume of the music, not of Jarvis: "louder", "quieter", "turn the music up", "turn the music down", "volume to thirty percent".
-
-## TODOs
-1. Test the following githubs 
-   1. [Vosk](https://github.com/alphacep/vosk-api) and [Vosk-link](https://alphacephei.com/vosk/models)
-   2. [DeepSpeach](https://github.com/mozilla/DeepSpeech)
-2. Implement speech detection fully
-
-
-[main.py](src/jarvis/main.py)
-
-`git clone us bitch`
-
-**speech detection** *fully*
-
-```python
-# This is a code block
-def hello_world():
-  print("Hello, world!")
+## How it works
+```mermaid
+flowchart LR
+    mic([Microphone]) --> main[Jarvis<br>wake word and commands]
+    main <--> stt[Speech recognition<br>Vosk]
+    main --> tts[Voice<br>VITS] --> speaker([Speaker])
+    main --> mqtt[MQTT] --> lights([Lights and plugs])
+    main --> spotify[Spotify] --> music([Music])
 ```
-![Jarvis](https://crops.giga.de/b1/d4/ff/c06d4d4eef2e563918c6cfd9bc_YyAyMTA1eDExODQrMTcrOAJyZSAxOTIwIDEwODADYjRjZDRmNTljZmI=.jpg)
+
+Jarvis, the speech recognition and the voice are three services, so that each can restart on its own.
+
+| Folder | Content |
+|---|---|
+| [src/jarvis](src/jarvis) | Wake word, commands, lights and Spotify |
+| [src/stt_service](src/stt_service) | Speech recognition |
+| [src/tts_service](src/tts_service) | Voice, and the training of a new one |
+| [src/shared](src/shared) | Used by all three |
+| [src/tests](src/tests) | Tests, which never touch the real lights or the Spotify account |
+| [pi](pi) | Installation on the Raspberry Pi |
+
+## Contributing
+Bug reports, ideas and pull requests are welcome, just open an [issue](https://github.com/basti-c3/Jarvis/issues). Before
+a pull request, please run the tests:
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
