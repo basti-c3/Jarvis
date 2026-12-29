@@ -6,7 +6,6 @@ import pytest
 import soundfile as sf
 
 import tts_service.utils as utils
-from shared.paths import JARVIS_AWAKEN_PATH
 from tts_service import voice as voice_module
 from tts_service.phonemes import split_languages, to_phonemes
 from tts_service.voice import LOUDNESS, Voice
@@ -61,10 +60,6 @@ def test_say_plays_the_speech(voice, monkeypatch):
 def test_missing_voice_is_explained(tmp_path):
     with pytest.raises(FileNotFoundError, match="copy it from your computer"):
         Voice(tmp_path)
-
-
-def test_wake_word_sound_is_in_the_repository():
-    assert JARVIS_AWAKEN_PATH.exists()
 
 
 def test_languages_are_split():

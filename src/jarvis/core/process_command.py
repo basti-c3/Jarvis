@@ -58,7 +58,7 @@ def get_volume_change(command_str):
 
     if 'play' in command_str and not re.fullmatch(r"play (it |the music )?(louder|quieter|softer)", command_str):
         return None  # "play louder than words" is a song
-    if is_said(("lights?", "likes", "bulbs?", "speak", "talk", "your", "voice")):
+    if is_said(("lights?", "likes", "bulbs?", "speak", "talk", "your (volume|voice)", "voice")):
         return None  # Not about the music
     if any(word in command_str for words, _ in MUSIC for word in words):
         return None  # "stop the music, it is too loud"
@@ -83,7 +83,7 @@ def change_music_volume(volume_change):
 
 
 def get_end_pause(command_str):
-    """How many seconds of silence end the command, depending on whether it can already be complete."""
+    """How many seconds of silence end the command, or None if it does not seem to be complete yet."""
     command_str = correct_pause(command_str.strip())
     words = command_str.split()
     if words and words[-1] not in UNFINISHED_ENDINGS:
@@ -95,7 +95,7 @@ def get_end_pause(command_str):
             return config.PLAY_COMMAND_END_PAUSE_LENGTH
         if mqtt_service.find_action(command_str, switch_state):
             return config.KNOWN_COMMAND_END_PAUSE_LENGTH
-    return config.INITIAL_PAUSE_TIME + config.COMMAND_END_PAUSE_LENGTH
+    return None
 
 
 def prepare_command(command_str):

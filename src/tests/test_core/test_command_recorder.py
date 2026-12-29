@@ -4,7 +4,8 @@ import pytest
 import jarvis.core.CommandRecorder as module
 import jarvis.core.process_command as process_command
 import shared.stt_config as config
-from jarvis.core.CommandRecorder import CommandRecorder
+from jarvis.commands import REPLIES
+from jarvis.core.CommandRecorder import CommandRecorder, choose_reply
 from jarvis.core.process_command import get_end_pause, prepare_command
 from jarvis.exceptions import QuitJarvis, SttServiceError
 
@@ -18,16 +19,22 @@ UNKNOWN = config.INITIAL_PAUSE_TIME + config.COMMAND_END_PAUSE_LENGTH
     ("skip this song", KNOWN), ("pass", KNOWN), ("lights to thirty percent", KNOWN), ("volume to ten percent", KNOWN),
     ("blue light", KNOWN), ("disco mode", KNOWN),
     ("play some eminem", PLAY), ("travis play some imagine dragons", PLAY),
-    ("", UNKNOWN), ("play", UNKNOWN), ("play something by", UNKNOWN), ("turn on the lights to thirty", UNKNOWN),
-    ("lights", UNKNOWN), ("what time is it", UNKNOWN)])
+    ("", None), ("play", None), ("play something by", None), ("turn on the lights to thirty", None),
+    ("lights", None), ("what time is it", None)])
 def test_pause_depends_on_the_command(command, pause):
     assert get_end_pause(command) == pause
+
+
+class RunAtOnce:
+    def __init__(self, target, daemon):
+        self.start = target
 
 
 @pytest.fixture
 def record(monkeypatch):
     """Runs the recorder. The texts are what the speech service understands, one after the other."""
     monkeypatch.setattr(module, "prepare_command", lambda command: None)
+    monkeypatch.setattr(module.threading, "Thread", RunAtOnce)
 
     def _record(texts, at_wake_word="jarvis", speech_seconds=1.0):
         class FakeConnection:
@@ -67,13 +74,35 @@ def record(monkeypatch):
     (["jarvis louder"], "jarvis louder", "louder", KNOWN),  # Everything said in one breath
     (["jarvis play some eminem"], "jarvis", "play some eminem", PLAY),
     (["travis play some eminem"], "travis", "travis play some eminem", PLAY),
-    (["jarvis"], "jarvis", "", UNKNOWN - 1),  # One second was speech
-    (["play music java"], "play music java", "play music java", UNKNOWN - 1),  # Said before the wake word
+    (["play music java"], "play music java", "play music java", config.REPLY_PAUSE_LENGTH + UNKNOWN),  # Said before the wake word
 ])
 def test_ends_when_the_command_is_complete(record, texts, at_wake_word, expected, pause):
     command, waited = record(texts, at_wake_word)
     assert command == expected
     assert waited == pytest.approx(pause, abs=0.1)
+
+
+@pytest.mark.parametrize("text", ["jarvis", "travis"])
+def test_replies_once_if_nothing_follows(record, spoken, text):
+    command, waited = record([text], at_wake_word=text)
+    assert command in ("", "travis")
+    assert len(spoken) == 1 and spoken[0] in REPLIES
+    assert waited == pytest.approx(config.REPLY_PAUSE_LENGTH + UNKNOWN, abs=0.1)  # The full time to think after the reply
+
+
+@pytest.mark.parametrize("texts", [["jarvis louder"], ["jarvis play some eminem"], ["travis louder"], ["jarvis what time is it"]])
+def test_no_reply_during_a_command(record, spoken, texts):
+    record(texts)
+    assert spoken == []
+
+
+def test_replies_are_no_commands_and_change():
+    assert len(set(REPLIES)) == 10
+    for reply in REPLIES:  # The microphone could hear them
+        assert get_end_pause(reply.lower().strip(".?")) is None
+    chosen = [choose_reply() for _ in range(300)]
+    assert set(chosen) == set(REPLIES)
+    assert all(first != second for first, second in zip(chosen, chosen[1:]))
 
 
 def test_long_command_ends(record):

@@ -1,6 +1,10 @@
+import random
+import threading
+
 import numpy as np
 
 import shared.stt_config as config
+from jarvis.commands import REPLIES
 from jarvis.core.process_command import get_end_pause, prepare_command
 from jarvis.exceptions import QuitJarvis, SttServiceError
 from jarvis.Jarvis import jarvis
@@ -8,6 +12,15 @@ from jarvis.utils import SttConnection
 from shared.utils import STOP_SIGNAL, Warn
 
 SECONDS_PER_REQUEST = 0.1
+
+_last_reply = None
+
+
+def choose_reply():
+    """Never the same one twice in a row."""
+    global _last_reply
+    _last_reply = random.choice([reply for reply in REPLIES if reply != _last_reply])
+    return _last_reply
 
 
 class CommandRecorder:
@@ -25,6 +38,7 @@ class CommandRecorder:
         self._length = 0  # Seconds, with the audio before the wake word
         self._seconds_since_wake_word = 0
         self._text = ""
+        self._has_replied = False
         if test_command is None:
             self._connection = SttConnection()
             self._request(b"start")
@@ -40,10 +54,15 @@ class CommandRecorder:
             self._send_audio()
             prepare_command(self._command)
 
-        if (silence_time >= config.KNOWN_COMMAND_END_PAUSE_LENGTH and self._is_new_command()
-                and silence_time >= get_end_pause(self._command)):
-            print("Command is complete.")
-            return True
+        if silence_time >= config.REPLY_PAUSE_LENGTH and not self._has_replied and self._is_only_wake_word():
+            self._has_replied = True
+            threading.Thread(target=self._reply, daemon=True).start()  # Keep listening meanwhile
+
+        if silence_time >= config.KNOWN_COMMAND_END_PAUSE_LENGTH and self._is_new_command():
+            end_pause = get_end_pause(self._command)
+            if end_pause is not None and silence_time >= end_pause:
+                print("Command is complete.")
+                return True
         if (silence_time >= config.COMMAND_END_PAUSE_LENGTH
                 and self._seconds_since_wake_word >= config.INITIAL_PAUSE_TIME + config.COMMAND_END_PAUSE_LENGTH):
             print("Detected pause in speech. Ending command capture...")
@@ -79,6 +98,19 @@ class CommandRecorder:
         """The text after the wake word, or all of it if the wake word was understood as something else."""
         before, keyword, after = self._text.partition(config.KEYWORD)
         return (after if keyword else before).strip()
+
+    def _reply(self):
+        self._seconds_since_wake_word = 0
+        jarvis.say(choose_reply())
+        self._seconds_since_wake_word = 0  # The time to think starts after the reply
+
+    def _is_only_wake_word(self):
+        if self._connection is None or self._error:
+            return False
+        if config.KEYWORD in self._text:
+            return not self._command
+        # Understood as something else
+        return len(self._text.split()) <= 1 or self._text == self._text_at_wake_word
 
     def _is_new_command(self):
         """Without the wake word in the text, a command can also be something that was said before it."""

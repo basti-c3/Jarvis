@@ -44,7 +44,6 @@ class FakeRecorder:
 @pytest.fixture
 def run(monkeypatch):
     """Runs the loop on silent chunks. Returns how often the command was executed."""
-    monkeypatch.setattr(process_audio, "play_wakeword_sound", lambda path: None)
     monkeypatch.setattr(process_audio, "stop_stt_service", lambda: None)
     monkeypatch.setattr(process_audio, "send_tts_service", lambda **kwargs: None)
 

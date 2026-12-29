@@ -10,10 +10,8 @@ from jarvis.utils import send_tts_service, stop_stt_service
 from jarvis.exceptions import QuitJarvis, SpotifyConnectionError
 from jarvis.core.CommandRecorder import CommandRecorder
 from jarvis.core.music_volume import music_volume
-from jarvis.core.play_wakeword_sound import play_wakeword_sound
 from jarvis.core.process_command import process_command
 from jarvis.core.silence import SilenceDetector
-from shared.paths import JARVIS_AWAKEN_PATH
 from jarvis.Jarvis import jarvis
 from shared.stop_event import stop_event, quit_requested
 from shared.utils import Warn
@@ -59,7 +57,6 @@ def _process_audio_queue(test_command=None):
                         process_command(command)
             elif jarvis.wake_word.process(audio_chunk) >= 0:
                 print("Wake word detected!")
-                play_wakeword_sound(str(JARVIS_AWAKEN_PATH))
                 music_volume.turn_down()
                 detected_silence_time = 0
                 # The command can already have started before the wake word was detected

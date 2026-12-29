@@ -13,7 +13,7 @@ from jarvis.core.process_command import get_volume_change, process_command
         ("quieter", 13), ("make the music softer", 13), ("turned down the music", 13), ("turn the volume down", 13),
         ("turn it down", 13), ("volume down", 13), ("load the volume", 13), ("the music is too loud", 13),
         ("volume to fifty percent", 50), ("said the volume to thirty five percent", 35), ("music to zero percent", 0),
-        ("turn the music down to ten percent", 10), ("full volume", 100),
+        ("turn the music down to ten percent", 10), ("full volume", 100), ("at your service louder", 30),
     ]
 )
 def test_volume_commands(command, new_volume):

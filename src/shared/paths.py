@@ -13,7 +13,6 @@ machine = platform.machine().lower()
 IS_RASPBERRY_PI = machine in ("aarch64", "arm64", "armv7l")
 
 RESOURCE_DIR: Path = BASE_DIR / "src" / "resources"
-JARVIS_AWAKEN_PATH: Path = RESOURCE_DIR / "activation_sound.wav"
 VOICE_DIR: Path = BASE_DIR / "models" / "jarvis_voice"
 SPOTIFY_TOKEN_DIR_PATH = str(RESOURCE_DIR / "spotify_tokens")
 STT_MODEL_PATH = str(BASE_DIR / "models" / "vosk-model-small-en-us-0.15")

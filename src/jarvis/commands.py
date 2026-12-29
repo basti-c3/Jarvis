@@ -40,6 +40,20 @@ class LightChange:
     answer: str
 
 
+# One of these is said if nothing follows after "Jarvis". Short and without words that are commands
+REPLIES = (
+    "Yes, Sir?",
+    "At your service.",
+    "I was just napping, Sir.",
+    "I'm listening, Sir.",
+    "What can I do for you?",
+    "Up and running, Sir.",
+    "Ready when you are.",
+    "Go ahead, Sir.",
+    "At your command, Sir.",
+    "What do you need, Sir?",
+)
+
 DEVICES = {
     "fairy lights": Device("plug_lichterkette_1", is_light=True),
     "lamp": Device("plug_lampe_2", is_light=True),
