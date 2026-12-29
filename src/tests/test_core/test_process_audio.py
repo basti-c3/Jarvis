@@ -28,7 +28,6 @@ class FakeWakeWord:
 def run(monkeypatch):
     """Runs the loop on silent chunks. Returns how often the command was executed."""
     monkeypatch.setattr(process_audio, "play_wakeword_sound", lambda path: None)
-    monkeypatch.setattr(process_audio, "play_on_speaker", lambda *args, **kwargs: None)
     monkeypatch.setattr(process_audio, "send_stt_service", lambda **kwargs: None)
     monkeypatch.setattr(process_audio, "send_tts_service", lambda **kwargs: None)
 
@@ -90,7 +89,7 @@ def test_quit_ends_the_loop_even_if_the_goodbye_fails(run, monkeypatch):
     def fail(*args):
         raise RuntimeError("no speaker")
 
-    monkeypatch.setattr(process_audio, "play_on_speaker", fail)
+    monkeypatch.setattr(assistant, "say", fail)
     monkeypatch.setattr(process_audio, "send_stt_service", lambda stop: stopped.append("stt"))
     monkeypatch.setattr(process_audio, "send_tts_service", lambda stop: stopped.append("tts"))
     executions, chunks_left = run(raising(QuitJarvis()))

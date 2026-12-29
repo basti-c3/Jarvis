@@ -11,9 +11,8 @@ from jarvis.core.music_volume import music_volume
 from jarvis.core.play_wakeword_sound import play_wakeword_sound
 from jarvis.core.process_command import record_command
 from jarvis.core.silence import SilenceDetector
-from shared.paths import JARVIS_AWAKEN_PATH, JARVIS_SHUTDOWN_PATH
+from shared.paths import JARVIS_AWAKEN_PATH
 from jarvis.Jarvis import jarvis
-from shared.speaker import play_on_speaker
 from shared.stop_event import stop_event, quit_requested
 from shared.utils import Warn
 
@@ -105,7 +104,7 @@ def _shut_down():
     """Say goodbye and stop both services. One failing step must not prevent the others."""
     quit_requested.set()
     steps = (
-        lambda: play_on_speaker(JARVIS_SHUTDOWN_PATH),
+        lambda: jarvis.say("Shutting down. Goodbye, Sir."),
         lambda: send_stt_service(stop=True),
         lambda: send_tts_service(stop=True),
     )

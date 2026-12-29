@@ -71,6 +71,6 @@ def test_microphone_rate_does_not_depend_on_the_order(monkeypatch):
 
 
 def test_speech_output_needs_no_torch():
-    """torch and TTS are not installed on the Raspberry Pi."""
+    """They are only needed for the training and not installed on the Raspberry Pi."""
     code = "import sys; sys.modules['torch'] = sys.modules['TTS'] = None; import tts_service.main, jarvis.check"
     subprocess.run([sys.executable, "-c", code], check=True, cwd=SRC_DIR)

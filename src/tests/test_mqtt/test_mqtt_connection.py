@@ -64,7 +64,7 @@ def bulb(broker):
 
 
 def test_no_success_message_without_broker(spoken):
-    mqtt_service.turn_off_lights()
+    assert mqtt_service.execute("good night", None)
     assert len(spoken) == 1
     assert "I encountered a problem" in spoken[0]
 

@@ -1,7 +1,7 @@
 from jarvis.Jarvis import jarvis
-from jarvis.spotify.SpotifyCommandTypes import PlayType
 from jarvis.spotify.spotify_action import spotify_action
 from jarvis.spotify.SpotifyApiCommunicationService import get_spotify_api
+from jarvis.spotify.spoken_names import say_title
 from shared.utils import *
 
 
@@ -16,12 +16,11 @@ class SpotifyService:
         # Search for the artist to get their Spotify ID
         artist_id = self.spotify_api.search_artist(artist_name)
         if not artist_id:
-            # jarvis.say(f"Sorry, but I did not find artist {artist_name}.")
-            jarvis.say(f"Sorry Sir, but I did not find that artist.")
+            jarvis.say(f"Sorry Sir, but I did not find the artist {artist_name}.")
             Warn(f"Cannot play artist: '{artist_name}' not found.")
             return
 
-        self._play_context(f"spotify:artist:{artist_id}", shuffle=True)
+        self._play_context(f"spotify:artist:{artist_id}", f"Certainly, Sir. Playing music by {artist_name}.")
 
     def play_track(self, track_name, artist_name=None):
         """Play a song, optionally by a given artist."""
@@ -30,63 +29,65 @@ class SpotifyService:
         else:
             query_str = track_name
 
-        play_content_str = f"{track_name} by {artist_name}" if artist_name else track_name
-
         track = self.spotify_api.search_track(query_str)
         if not track:
             Warn(f"Cannot play song: '{track_name}' not found.")
-            # jarvis.say(f"Sorry, but I did not find the song {play_content_str}.")
-            jarvis.say("Sorry Sir, but I could not find that song.")
+            jarvis.say(f"Sorry Sir, but I could not find the song {self._with_artist(track_name, artist_name)}.")
             return
 
         # Without more songs the music would end after this one and there would be nothing to skip to
         track_uris = [track['uri']] + self.spotify_api.get_more_tracks(track)
-        self._play(track_uris, PlayType.track, play_content_str, shuffle=False)
+        # What was found, which can be something else than what was understood
+        found = say_title(track['name'], track['artists'][0]['name'] if track['artists'] else None)
+        self._play(track_uris, f"Certainly, Sir. Playing {found or 'your song'}.")
 
     def play_album(self, album_name, artist_name=None):
         """Play an album."""
-        play_content_str = f'{album_name} by {artist_name}' if artist_name else album_name
+        album_str = self._with_artist(album_name, artist_name)
 
         # Search for the album to get its Spotify ID
         album_id = self.spotify_api.search_album(album_name, artist_name)
         if not album_id:
             Warn(f"Cannot play album, got no id for '{album_name}'.")
-            # jarvis.say(f"Sorry, but I did not find the album {play_content_str}.")
-            jarvis.say("Sorry Sir, but I did not find that album by id.")
+            jarvis.say(f"Sorry Sir, but I did not find the album {album_str}.")
             return
 
         # Get the album tracks
         album_tracks = self.spotify_api.get_album_tracks(album_id)
         if not album_tracks:
             Warn(f"No album tracks found for album with ID {album_id}.")
-            # jarvis.say(f"Sorry, but I did not find any tracks for album {play_content_str}.")
-            jarvis.say("Sorry Sir, but I did not find that album.")
+            jarvis.say(f"Sorry Sir, but I did not find any songs for the album {album_str}.")
             return
 
         album_track_uris = [track['uri'] for track in album_tracks]
 
-        self._play(album_track_uris, PlayType.album, play_content_str, shuffle=False)
+        self._play(album_track_uris, f"Certainly, Sir. Playing the album {album_str}.")
 
     def play_playlist(self, playlist_name, artist_name=None):
         """Play a playlist, both your own or public ones possible."""
         playlist_id = self.spotify_api.search_playlist(playlist_name, artist_name)
         if not playlist_id:
             Warn(f"Cannot play playlist, got no id for '{playlist_name}'.")
-            # jarvis.say(f"Sorry, but I did not find the playlist {play_content_str}.")
-            jarvis.say("Sorry Sir, but I did not find that playlist.")
+            jarvis.say(f"Sorry Sir, but I did not find the playlist {playlist_name}.")
             return
 
-        self._play_context(f"spotify:playlist:{playlist_id}", shuffle=True)
+        self._play_context(f"spotify:playlist:{playlist_id}", f"Certainly, Sir. Playing the playlist {playlist_name}.")
 
-    @spotify_action("Certainly, Sir. Playing from Spotify now!")
-    def _play(self, track_uris, play_type, play_content_str, shuffle=True):
-        """Send the play command."""
-        self.spotify_api.play_tracks(track_uris, shuffle)
+    @staticmethod
+    def _with_artist(name, artist_name):
+        return f"{name} by {artist_name}" if artist_name else name
 
-    @spotify_action("Certainly, Sir. Playing from Spotify now!")
-    def _play_context(self, context_uri, shuffle=True):
-        """Send the play command for a whole artist or playlist."""
-        self.spotify_api.play_context(context_uri, shuffle)
+    @spotify_action()
+    def _play(self, track_uris, answer):
+        """Play the songs in this order."""
+        self.spotify_api.play_tracks(track_uris, shuffle=False)
+        jarvis.say(answer)
+
+    @spotify_action()
+    def _play_context(self, context_uri, answer):
+        """Play a whole artist or playlist in random order."""
+        self.spotify_api.play_context(context_uri, shuffle=True)
+        jarvis.say(answer)
 
     @spotify_action("Of course, Sir!")
     def stop_playing(self):

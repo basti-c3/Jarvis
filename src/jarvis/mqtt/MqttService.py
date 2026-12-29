@@ -1,58 +1,58 @@
+from jarvis.commands import DEVICE_ANSWER, DEVICES, SCENES
+from jarvis.Jarvis import jarvis
 from jarvis.mqtt.MqttBulb import MqttBulb
-from jarvis.mqtt.MqttPlug import MqttPlug
-from jarvis.mqtt.mqtt_utils import *
-from jarvis.mqtt.mqtt_action import mqtt_action
+from jarvis.mqtt.MqttDevice import MqttDevice
+from jarvis.mqtt.MqttError import MqttError
+from jarvis.mqtt.mqtt_utils import report_mqtt_error
+
+
+def _is_said(trigger, command_str, switch_state):
+    if isinstance(trigger, tuple):  # For example ("light", "on")
+        word, state = trigger
+        return word in command_str and switch_state == state
+    return trigger in command_str
 
 
 class MqttService:
+    """Switches the devices and scenes of jarvis/commands.py."""
+
     def __init__(self):
-        self.plug_lichterkette = MqttPlug(PLUG_LICHTERKETTE_TOPIC, is_a_light=True)
-        self.plug_lampe = MqttPlug(PLUG_LAMPE_TOPIC, is_a_light=True)
-        self.plug_fernseher = MqttPlug(PLUG_FERNSEHER_TOPIC, is_a_light=False)
-        self.plug_kueche = MqttPlug(PLUG_KUECHE_TOPIC, is_a_light=False)
+        self.devices = {name: (MqttBulb if device.is_bulb else MqttDevice)(device.topic)
+                        for name, device in DEVICES.items()}
 
-        self.all_plugs = [self.plug_lichterkette, self.plug_lampe, self.plug_fernseher, self.plug_kueche]
-        self.all_bulbs = [MqttBulb(t) for t in (BULB_1, BULB_2, BULB_3)]
+    def execute(self, command_str, switch_state):
+        """Executes the command if it is about a device or a scene. Returns whether it is."""
+        for name, device in DEVICES.items():
+            if any(word in command_str for word in device.say):
+                self._run(lambda: self._switch_device(name, switch_state), DEVICE_ANSWER)
+                return True
+        for scene in SCENES:
+            if any(_is_said(trigger, command_str, switch_state) for trigger in scene.say):
+                self._run(lambda: self._set_scene(scene), scene.answer)
+                return True
+        return False
 
-    @mqtt_action("Turning off the lights. Good night, Sir!")
-    def turn_off_lights(self):
-        for plug in self.all_plugs:
-            if plug.is_a_light:
-                plug.turn_off()
-        for bulb in self.all_bulbs:
-            bulb.turn_off()
+    @staticmethod
+    def _run(action, answer):
+        try:
+            action()
+        except MqttError as error:
+            report_mqtt_error(error)
+        else:
+            jarvis.say(answer)
 
-    @mqtt_action("Turning on the lights. Good morning, Sir!")
-    def turn_on_lights(self):
-        for plug in self.all_plugs:
-            if plug.is_a_light:
-                plug.turn_off()
-        for bulb in self.all_bulbs:
-            bulb.turn_on()
-            bulb.lights_to_normal()
+    def _switch_device(self, name, switch_state):
+        device = self.devices[name]
+        {"on": device.turn_on, "off": device.turn_off, None: device.toggle}[switch_state]()
 
-    @mqtt_action("Enjoy a comfortable evening!")
-    def make_it_cozy(self):
-        for plug in self.all_plugs:
-            if plug.is_a_light:
-                plug.turn_off()
-        for bulb in self.all_bulbs:
-            bulb.turn_off()
-
-        self.plug_lichterkette.turn_on()
-        self.plug_lampe.turn_on()
-
-    @mqtt_action("Of course, here you go!")
-    def turn_kitchen_plug_on(self):
-        self.plug_kueche.turn_on()
-
-    @mqtt_action("Of course, here you go!")
-    def turn_kitchen_plug_off(self):
-        self.plug_kueche.turn_off()
-
-    @mqtt_action("Of course, here you go!")
-    def kitchen_plug_toggle(self):
-        self.plug_kueche.toggle()
+    def _set_scene(self, scene):
+        for name in scene.off:
+            self.devices[name].turn_off()
+        for name in scene.on:
+            device = self.devices[name]
+            device.turn_on()
+            if isinstance(device, MqttBulb):
+                device.lights_to_normal()
 
 
 mqtt_service = MqttService()

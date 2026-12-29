@@ -1,29 +1,19 @@
-# Common errors during training, that you can fix yourself in the TTS source code
-# ---------------1---------------
-# AttributeError: 'TTS' object has no attribute 'is_multi_lingual' -> change in TTS/api.py property is_multi_lingual to:
-# See https://github.com/coqui-ai/TTS/issues/3449
-@property
-def is_multi_lingual(self):
-    if hasattr(self.synthesizer.tts_model, "language_manager") and self.synthesizer.tts_model.language_manager:
-        return self.synthesizer.tts_model.language_manager.num_languages > 1
-    if (
-            isinstance(self.model_name, str)
-            and "xtts" in self.model_name
-            or self.config
-            and "xtts" in self.config.model
-    ):
-        return True
-    return False
+# Training the voice
+The big model XTTS speaks thousands of sentences with the voice profile `jarvis_avg`, and a small model that is fast
+enough for the Raspberry Pi learns from them. All commands from the `src` folder, each can be stopped and continued:
 
-# ---------------2---------------
-# Missing key(s) in state_dict: "disc.nets.0.convs.0.bias" --> introduce strict parameter that goes through the
-# functions with value false until just before the place where the error happens (load_checkpoint, see traceback)
-# ---------------3---------------
-# Missing key(s) in state_dict: "disc.nets.0.convs.0.bias", ...
-# This is, because some discriminator weights are expected. Introduce keyword parameter strict=True (default) until
-# load_state_dict() uses this value and give it from your code as strict=False to the first TTS entry point, e.g. TTS()
+| Step | Command | Result |
+|---|---|---|
+| 1. Speak the sentences | `python -m tts_service.text_to_speech_dev.generate_training_data --minutes 190` | `data/voice_training` |
+| 2. Remove bad recordings | `python -m tts_service.text_to_speech_dev.check_training_data` | the same folder, without them |
+| 3. Train | `python -m tts_service.text_to_speech_dev.train_small_voice --minutes 480` | `data/voice_model`, with samples |
+| 4. Make it ready for Jarvis | `python -m tts_service.text_to_speech_dev.export_voice` | `models/jarvis_voice` |
 
-# How to setup everything? 
+For a bigger model, change `SMALL_DECODER` in `train_small_voice.py`, use another `--out` folder and repeat steps 3 and 4.
+Jarvis needs no change, as long as it is the same kind of model (VITS).
+
+# Setup
+```
 You need nvidia graphic card with cu118 support for this setup. How to check this? Run in terminal:
 nvidia-smi
 search for this line --> Driver Version: x.x.x    CUDA Version: 11.8 <-- or newer!
@@ -41,8 +31,24 @@ pip install -e .
 cd ..
 pip install -r requirements.txt
 # put <path to jarvis>\TTS into Umgebungsvariable PYTHONPATH
-# Look to the start of this file for common error ---1--- and apply it to the corresponding TTS file
+# Look at the end of this file for an error you have to fix and apply it to the corresponding TTS file
+```
+Step 4 also needs `onnx` and `onnxruntime`.
 
-# Now you need the test data for training a model. Therfore you need in Jarvis/data/voice_cloning a folder including
-# 1. cleaned_test_data/metadata.csv
-# 2. cleaned_test_data/wavs/ including all .wav audio files (filenames only relevant for metadata.csv)
+# Error you have to fix in the TTS source code
+```python
+# AttributeError: 'TTS' object has no attribute 'is_multi_lingual' -> change in TTS/api.py property is_multi_lingual to:
+# See https://github.com/coqui-ai/TTS/issues/3449
+@property
+def is_multi_lingual(self):
+    if hasattr(self.synthesizer.tts_model, "language_manager") and self.synthesizer.tts_model.language_manager:
+        return self.synthesizer.tts_model.language_manager.num_languages > 1
+    if (
+            isinstance(self.model_name, str)
+            and "xtts" in self.model_name
+            or self.config
+            and "xtts" in self.config.model
+    ):
+        return True
+    return False
+```
