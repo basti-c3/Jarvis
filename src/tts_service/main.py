@@ -4,6 +4,7 @@ import zmq
 
 from shared.ipc import server
 from tts_service.utils import say
+from tts_service.voice import get_voice
 from shared.utils import STOP_SIGNAL, Warn, rescan_audio_devices
 from shared.Anker import anker
 
@@ -30,7 +31,7 @@ def serve():
         try:
             say(text_to_speak)
             answer = b"OK"
-        except Exception as error:  # E.g. a missing audio file or a busy speaker must not take the service down
+        except Exception as error:  # E.g. a missing voice or a busy speaker must not take the service down
             Warn(f"ERROR in TTS: Could not say '{text_to_speak}': {error}")
             traceback.print_exc()
             answer = b"ERROR"
@@ -38,5 +39,14 @@ def serve():
         tts_service_server.send(answer)
 
 
+def load_voice():
+    """So that the first answer does not have to wait for it."""
+    try:
+        get_voice().speak("Good evening, Sir.")
+    except Exception as error:
+        Warn(f"ERROR in TTS: Could not load the voice: {error}")
+
+
 if __name__ == "__main__":
+    load_voice()
     serve()

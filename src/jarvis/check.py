@@ -4,20 +4,20 @@ Checks everything Jarvis needs and tells what is missing:   python -m jarvis.che
 Jarvis must not be running at the same time, as it uses the same microphone and speaker.
 """
 import os
-import re
 import socket
 import sys
 import time
 
 import numpy as np
 import sounddevice as sd
-import soundfile as sf
 from dotenv import load_dotenv
 
 from shared.Anker import anker
-from shared.paths import ENV_FILE_PATH, JARVIS_AWAKEN_PATH, JARVIS_SHUTDOWN_PATH, PRECAL_AUDIOS_PATH, SRC_DIR
-from shared.speaker import find_pipewire_speaker, play_on_speaker
+from shared.paths import ENV_FILE_PATH
+from shared.speaker import find_pipewire_speaker
 from shared.utils import resample_audio
+from tts_service.utils import say
+from tts_service.voice import get_voice
 
 
 def check_ports():
@@ -29,15 +29,12 @@ def check_ports():
     return "free"
 
 
-def check_phrases():
-    source = (SRC_DIR / "tts_service" / "utils.py").read_text(encoding="utf-8")
-    needed = {f"{name}.wav" for name in re.findall(r'play_audio\(\s*"(\w+)"', source)}
-    needed |= {JARVIS_AWAKEN_PATH.name, JARVIS_SHUTDOWN_PATH.name, "yes.wav"}
-    missing = [name for name in sorted(needed) if not (PRECAL_AUDIOS_PATH / name).exists()]
-    if missing:
-        raise RuntimeError(f"{len(missing)} of {len(needed)} audio files are missing in {PRECAL_AUDIOS_PATH}. "
-                           "They are not in git, copy them from your computer (see README.md)")
-    return f"all {len(needed)} audio files found"
+def check_voice():
+    voice = get_voice()
+    voice.speak("Good evening, Sir.")  # The first time is slower
+    start = time.monotonic()
+    audio = voice.speak("The lights in the living room are now on.")
+    return f"{time.monotonic() - start:.1f} s of computing for {len(audio) / voice.sample_rate:.1f} s of speech"
 
 
 def check_microphone():
@@ -51,7 +48,7 @@ def check_microphone():
 
 
 def check_speaker():
-    play_on_speaker(PRECAL_AUDIOS_PATH / "yes.wav")
+    say("At your service, Sir.")
     return find_pipewire_speaker() or sd.query_devices(anker.anker_speaker_device)['name']
 
 
@@ -67,7 +64,8 @@ def check_wake_word():
 
 def check_speech_recognition():
     from stt_service.utils import turn_speech_to_text
-    data, rate = sf.read(PRECAL_AUDIOS_PATH / "alrightskippingthesong.wav", dtype="int16")
+    voice = get_voice()
+    data, rate = (voice.speak("Alright, skipping the song!") * 32767).clip(-32768, 32767).astype(np.int16), voice.sample_rate
     start = time.monotonic()
     text = turn_speech_to_text(resample_audio(data, rate, 16000).tobytes())
     if "song" not in text:
@@ -94,7 +92,7 @@ def check_mqtt():
 # Name, check, whether Jarvis is useless without it
 CHECKS = [
     ("Ports", check_ports, True),
-    ("Recorded phrases", check_phrases, True),
+    ("Voice", check_voice, True),
     ("Microphone", check_microphone, True),
     ("Speaker", check_speaker, True),
     ("Wake word", check_wake_word, True),

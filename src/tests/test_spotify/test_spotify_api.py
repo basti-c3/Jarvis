@@ -72,19 +72,19 @@ def spotify(monkeypatch, tmp_path, env_file):
 
 
 @pytest.mark.parametrize(
-    "command, context_uri",
+    "command, context_uri, answer",
     [
-        ("play something from adele", "spotify:artist:artist_id"),
-        ("play playlist rock music", "spotify:playlist:playlist_id"),
-        ("play some chilling music", "spotify:playlist:playlist_id"),
+        ("play something from adele", "spotify:artist:artist_id", "Playing music by adele."),
+        ("play playlist rock music", "spotify:playlist:playlist_id", "Playing the playlist rock music."),
+        ("play some chilling music", "spotify:playlist:playlist_id", "Playing the playlist chilling."),
     ]
 )
-def test_artist_and_playlist_are_played_as_context(spotify, spoken, command, context_uri):
+def test_artist_and_playlist_are_played_as_context(spotify, spoken, command, context_uri, answer):
     process_command(command)
     (_, _, query, kwargs), = spotify.sent_to("/v1/me/player/play")
     assert kwargs["json"] == {"context_uri": context_uri}
     assert query == {"device_id": ["device"]}
-    assert spoken == ["Certainly, Sir. Playing from Spotify now!"]
+    assert spoken == [f"Certainly, Sir. {answer}"]
 
 
 def test_refused_playback_is_reported(spotify, spoken):
@@ -176,7 +176,7 @@ def test_configured_device_is_preferred_over_the_active_one(spotify, spoken, mon
     spotify.player["device"] = PI
     process_command("play something from adele")
     assert spotify.sent_to("/v1/me/player/play")[0][2] == {"device_id": ["pi"]}
-    assert spoken == ["Certainly, Sir. Playing from Spotify now!"]
+    assert spoken == ["Certainly, Sir. Playing music by adele."]
 
 
 def test_never_plays_elsewhere_if_the_configured_device_is_missing(spotify, monkeypatch, tmp_path):
@@ -206,7 +206,20 @@ def test_song_is_followed_by_others_of_the_artist(spotify, spoken):
     assert played(spotify) == {"uris": ["spotify:track:0", "spotify:track:1", "spotify:track:4"],
                                "offset": {"position": 0}}
     assert spotify.sent_to("/v1/me/player/shuffle")[0][2]["state"] == ["false"]
-    assert spoken == ["Certainly, Sir. Playing from Spotify now!"]
+    assert spoken == ["Certainly, Sir. Playing Hello by Adele."]
+
+
+def test_song_that_cannot_be_pronounced_is_played(spotify, spoken):
+    spotify.tracks[0]["name"] = "夜に駆ける"
+    process_command("play hello by adele")
+    assert played(spotify)["uris"][0] == "spotify:track:0"
+    assert spoken == ["Certainly, Sir. Playing your song."]
+
+
+def test_missing_song_is_named(spotify, spoken):
+    spotify.tracks = []
+    process_command("play hello by adele")
+    assert spoken == ["Sorry Sir, but I could not find the song hello by adele."]
 
 
 def test_songs_of_similar_artists_are_not_queued(spotify):

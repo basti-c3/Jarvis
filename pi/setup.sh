@@ -23,7 +23,7 @@ fi
 
 step "Installing system packages"
 sudo apt-get update
-sudo apt-get install -y python3-venv libportaudio2 curl unzip
+sudo apt-get install -y python3-venv libportaudio2 espeak-ng curl unzip
 
 step "Installing Python packages"
 [ -x .venv/bin/python ] || python3 -m venv .venv
@@ -46,7 +46,7 @@ done
 systemctl --user daemon-reload
 systemctl --user stop jarvis.service jarvis-stt.service jarvis-tts.service
 
-step "Checking everything, you should hear a short \"Yes\""
+step "Checking everything, you should hear \"At your service, Sir\""
 .venv/bin/python -m jarvis.check || fail "Fix the problems marked with FAIL above, then run this again."
 
 step "Starting Jarvis"

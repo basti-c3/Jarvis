@@ -55,8 +55,7 @@ class SpotifyCommand:
 
     def execute(self):
         if self.type == None:
-            # jarvis.say(f"Sorry Sir, but I do not know how to play something called {self.type}.")
-            jarvis.say(f"Sorry Sir, but I did not understand what you want me to play.")
+            jarvis.say("Sorry Sir, but I did not understand what you want me to play.")
             raise Exception(
                 f"Error in SpotifyCommand in execute: self.type = is None, please set type or call extract() before calling execute!")
         if self.type == PlayType.track:
@@ -79,6 +78,5 @@ class SpotifyCommand:
         elif self.type == SpotifyCommandType.stop_repeat:
             self.spotify_service.set_repeat_mode(on=False)
         else:
-            # jarvis.say(f"Sorry Sir, but I do not know how to play something called {self.type}.")
-            jarvis.say(f"Sorry Sir, but I did not understand what you want me to play.")
+            jarvis.say("Sorry Sir, but I did not understand what you want me to play.")
             raise Exception(f"Error in SpotifyCommand in execute: self.type = {self.type} is unknown!")

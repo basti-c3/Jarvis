@@ -17,10 +17,10 @@ We welcome any and all contributions! Here are some ways you can get started:
 Needs a 64 bit Raspberry Pi OS, the Anker speaker with microphone and internet.
 
 1. On the Pi, get the code: `git clone <repository> ~/Jarvis` (or `git pull` in the existing folder)
-2. On your computer, in the Jarvis folder, copy what is not in git, the settings and the recorded phrases:
+2. On your computer, in the Jarvis folder, copy what is not in git, the settings and the voice:
    ```
    scp .env <user>@jarvis.local:Jarvis/.env
-   scp -r data/precalculated_jarvis_audios <user>@jarvis.local:Jarvis/data/
+   scp -r models/jarvis_voice <user>@jarvis.local:Jarvis/models/
    ```
 3. On the Pi: `bash ~/Jarvis/pi/setup.sh`
 
@@ -37,9 +37,18 @@ Undo it with `--remove`.
 | Volume | change `JARVIS_VOLUME` (percent) in `~/Jarvis/.env`, works without a restart |
 | Music volume after a start | change `MUSIC_VOLUME` (percent, 20 if not set) in `~/Jarvis/.env`, then `systemctl --user restart jarvis-spotify` |
 | Music while Jarvis listens | change `MUSIC_VOLUME_LISTENING` (percent of the normal volume, 40 if not set) in `~/Jarvis/.env`, works without a restart |
+| Another voice | copy `models/jarvis_voice` to the Pi again, then restart |
+| Say anything | `cd ~/Jarvis/src; ../.venv/bin/python -m tts_service.voice "Good evening, Sir."` |
 | Stop | `systemctl --user stop jarvis` |
 | Check | `systemctl --user stop jarvis; cd ~/Jarvis; .venv/bin/python -m jarvis.check` |
 | Spotify login expired | double-click `spotify_login.bat` on your computer |
+
+## Voice
+Jarvis can say any text: `jarvis.say("Good evening, Sir.")`. German parts are marked: `"Playing [de]Ein Kompliment[/de]."`
+Training a new voice: [Readme](src/tts_service/text_to_speech_dev/Readme.md)
+
+## Commands and devices
+All of them are in one list: [commands.py](src/jarvis/commands.py). A new plug or lamp is one new line there.
 
 ## TODOs
 1. Test the following githubs 
