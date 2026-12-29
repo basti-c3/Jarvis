@@ -54,8 +54,6 @@ The bulbs also understand: "lights to thirty percent", "brighter", "darker", "di
 "warm light", "cold light", "neutral light", "make it chill", colors like "blue light at thirty percent", "disco mode" and
 "stop the disco".
 
-"Lumos" switches on the bulbs.
-
 The plug of the TV and the workstation: "turn on the TV", "turn on the workstation", "I need power", "turn off the power".
 
 "Good night" switches off everything except the kitchen and pauses the music, "goodbye" also the kitchen. Jarvis himself keeps running. "Make it cozy" also starts music. Any scene can do that with `music="<Spotify link>"` and `music_volume=40`.

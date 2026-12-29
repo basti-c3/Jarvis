@@ -178,12 +178,6 @@ GOOD_NIGHT = (
     "Good night, Sir. I will count the sheep.",
     "Good night, Sir. No snoring, please.",
 )
-LUMOS = (
-    "You are a wizard, Sir.",
-    "Ten points for you, Sir.",
-    "Hogwarts would be proud.",
-    "Magic is just electricity, Sir.",
-)
 GOODBYE = (  # You leave. Jarvis himself keeps running
     "Goodbye, Sir. I will guard the apartment.",
     "Goodbye, Sir. Do not forget your keys.",

@@ -13,7 +13,6 @@ from jarvis.spotify.SpotifyService import SpotifyService
 MORNING = {"bulb_1": "ON", "bulb_2": "ON", "bulb_3": "ON", "plug_lichterkette_1": "OFF", "plug_lampe_2": "OFF"}
 LIGHTS_OFF = {topic: "OFF" for topic in MORNING}
 NIGHT = {**LIGHTS_OFF, "plug_fernseher_3": "OFF"}  # Everything except the kitchen
-BULBS_ON = {DEVICES[name].topic: "ON" for name in BULBS}
 GOODBYE = {device.topic: "OFF" for device in DEVICES.values()}
 POWER_ON, POWER_OFF = {"plug_fernseher_3": "ON"}, {"plug_fernseher_3": "OFF"}
 COZY = {"bulb_1": "OFF", "bulb_2": "OFF", "bulb_3": "OFF", "plug_lichterkette_1": "ON", "plug_lampe_2": "ON"}
@@ -63,9 +62,6 @@ def switched(monkeypatch):
         ("turn off the lights in one minute", LIGHTS_OFF, replies.LIGHTS_OFF),
         ("turn off the light on the balcony", LIGHTS_OFF, replies.LIGHTS_OFF),
         ("make it cozy", COZY, replies.COZY),
-        ("lumos", BULBS_ON, replies.LUMOS),
-        ("jarvis rumors", BULBS_ON, replies.LUMOS),
-        ("jarvis lou most", BULBS_ON, replies.LUMOS),
         ("turn on power", POWER_ON, replies.POWER_ON),
         ("i need power", POWER_ON, replies.POWER_ON),
         ("turn on the workstation", POWER_ON, replies.POWER_ON),
@@ -154,7 +150,6 @@ def test_bulbs_have_different_colors_in_the_disco(monkeypatch):
 
 
 @pytest.mark.parametrize("command, method", [("play disco music", "play_playlist"), ("play disco inferno", "play_track"),
-                                             ("play rumors", "play_track"),
                                              ("stop", "stop_playing"), ("stop the music", "stop_playing")])
 def test_music_commands_do_not_change_the_light(sent, monkeypatch, command, method):
     called = []

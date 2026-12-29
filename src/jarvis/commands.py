@@ -92,10 +92,6 @@ LIGHT_CHANGES += [LightChange(say=(name, *words), send=(("Color2", code),),
 # Scenes instead of "say" of the device, as that would toggle: "I need power" must never switch it off
 POWER = ("power", "workstation", "work station", "tv", "television")
 
-# The speech recognition does not know the word "Lumos". This is what it understands instead
-LUMOS = ("lumos", "loomis", "rumors", "bloomers", "limos", "lamos", "lumbers", "lou mos", "low mos", "blue mos",
-         "jarvis most", "jarvis loss")
-
 SCENES = [
     Scene(say=("chill", "relax"),
           on=BULBS, brightness=20, warmth=450,
@@ -120,9 +116,6 @@ SCENES = [
           music="https://open.spotify.com/playlist/5aFhzstqyUPMzW733NVvlG",  # Ludovico Einaudi Best Of
           music_volume=40,
           answer=replies.COZY),
-    Scene(say=LUMOS,
-          on=BULBS,
-          answer=replies.LUMOS),
     Scene(say=tuple((word, "off") for word in POWER),
           off=("tv",),
           answer=replies.POWER_OFF),
