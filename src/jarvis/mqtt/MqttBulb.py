@@ -5,7 +5,8 @@ class MqttBulb(MqttDevice):
     def __init__(self, client_id):
         super().__init__(client_id)
 
-    def lights_to_normal(self):
-        self.send_command("Channel4", "50")
-        self.send_command("Channel5", "50")
+    def set_light(self, brightness, warmth):
+        """Brightness in percent, warmth from 153 (cold white) to 500 (warm white)."""
+        self.send_command("CT", str(warmth))
+        self.send_command("Dimmer", str(brightness))
 

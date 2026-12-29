@@ -1,4 +1,6 @@
-from jarvis.commands import DEVICE_ANSWER, DEVICES, SCENES
+import re
+
+from jarvis.commands import BRIGHTNESS_ANSWER, BULBS, DEVICE_ANSWER, DEVICES, LIGHT_CHANGES, SCENES
 from jarvis.Jarvis import jarvis
 from jarvis.mqtt.MqttBulb import MqttBulb
 from jarvis.mqtt.MqttDevice import MqttDevice
@@ -13,6 +15,29 @@ def _is_said(trigger, command_str, switch_state):
     return trigger in command_str
 
 
+NUMBERS = {word: number for number, word in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen "
+    "eighteen nineteen".split())}
+NUMBERS.update({word: 10 * number for number, word in enumerate(
+    "twenty thirty forty fifty sixty seventy eighty ninety hundred".split(), 2)})
+
+
+def get_percent(command_str):
+    """'lights to twenty five percent' --> 25. None without a percentage."""
+    words = re.findall(r"\w+", command_str.replace("%", " percent"))
+    if "percent" not in words:
+        return None
+    before = words[:words.index("percent")]
+    if before and before[-1].isdigit():
+        return min(int(before[-1]), 100)
+    if not before or before[-1] not in NUMBERS:
+        return None
+    number = NUMBERS[before[-1]]
+    if number < 10 and len(before) > 1 and 20 <= NUMBERS.get(before[-2], 0) <= 90:
+        number += NUMBERS[before[-2]]
+    return number
+
+
 class MqttService:
     """Switches the devices and scenes of jarvis/commands.py."""
 
@@ -25,6 +50,14 @@ class MqttService:
         for name, device in DEVICES.items():
             if any(word in command_str for word in device.say):
                 self._run(lambda: self._switch_device(name, switch_state), DEVICE_ANSWER)
+                return True
+        percent = get_percent(command_str)
+        if percent is not None and not re.search(r"\b(volume|music)\b", command_str):
+            self._run(lambda: self._send_to_bulbs([("Dimmer", percent)]), BRIGHTNESS_ANSWER.format(percent=percent))
+            return True
+        for change in LIGHT_CHANGES:
+            if any(re.search(rf"\b{word}\b", command_str) for word in change.say):
+                self._run(lambda: self._send_to_bulbs(change.send), change.answer)
                 return True
         for scene in SCENES:
             if any(_is_said(trigger, command_str, switch_state) for trigger in scene.say):
@@ -45,14 +78,19 @@ class MqttService:
         device = self.devices[name]
         {"on": device.turn_on, "off": device.turn_off, None: device.toggle}[switch_state]()
 
+    def _send_to_bulbs(self, commands):
+        for name in BULBS:
+            for command, value in commands:
+                self.devices[name].send_command(command, str(value))
+
     def _set_scene(self, scene):
         for name in scene.off:
             self.devices[name].turn_off()
         for name in scene.on:
             device = self.devices[name]
-            device.turn_on()
             if isinstance(device, MqttBulb):
-                device.lights_to_normal()
+                device.set_light(scene.brightness, scene.warmth)  # Before turning on, so that it is never too bright
+            device.turn_on()
 
 
 mqtt_service = MqttService()

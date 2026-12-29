@@ -1,8 +1,9 @@
 import pytest
 
-from jarvis.commands import BULBS, DEVICE_ANSWER, DEVICES, LIGHTS, SCENES
+from jarvis.commands import BULBS, DEVICE_ANSWER, DEVICES, LIGHT_CHANGES, LIGHTS, SCENES
 from jarvis.core.process_command import process_command
 from jarvis.mqtt.MqttDevice import MqttDevice
+from jarvis.mqtt.MqttService import get_percent
 
 MORNING = {"bulb_1": "ON", "bulb_2": "ON", "bulb_3": "ON", "plug_lichterkette_1": "OFF", "plug_lampe_2": "OFF"}
 NIGHT = {topic: "OFF" for topic in MORNING}
@@ -43,6 +44,66 @@ def test_command_switches_the_right_devices(switched, spoken, command, expected,
     assert spoken == [answer]
 
 
+@pytest.fixture
+def sent(monkeypatch):
+    """Everything sent to the first bulb. Nothing may be sent to other devices than the bulbs."""
+    commands = []
+
+    def send_command(device, command, payload):
+        assert device.topic.startswith("bulb_")
+        if device.topic == "bulb_1":
+            commands.append((command, payload))
+
+    monkeypatch.setattr(MqttDevice, "send_command", send_command)
+    return commands
+
+
+@pytest.mark.parametrize(
+    "command, expected",
+    [
+        ("likes to thirty percent", [("Dimmer", "30")]),
+        ("turn on the lights to twenty five percent", [("Dimmer", "25")]),
+        ("make the lights brighter", [("DimmerStep", "25"), ("Dimmer", "+")]),
+        ("make the lights docker", [("DimmerStep", "25"), ("Dimmer", "-")]),
+        ("dim the lights", [("Dimmer", "30")]),
+        ("turned down the lights", [("Dimmer", "30")]),
+        ("make the lights warmer", [("CT", "+")] * 3),
+        ("make the lights cooler", [("CT", "-")] * 3),
+        ("warm light", [("CT", "500")]),
+        ("this cold light", [("CT", "153")]),
+        ("make a chill", [("CT", "450"), ("Dimmer", "20"), ("POWER", "ON")]),
+        ("turn on the bulbs neutral", [("CT", "327")]),
+    ]
+)
+def test_brightness_and_warmth(sent, spoken, command, expected):
+    process_command(command)
+    assert sent == expected
+    assert len(spoken) == 1 and not spoken[0].startswith("Sorry")
+
+
+def test_normal_light_after_a_dark_one(switched, monkeypatch):
+    values = {}
+    monkeypatch.setattr(MqttDevice, "send_command", lambda device, command, payload: values.update({command: payload}))
+    process_command("turn on the lights")
+    assert values["Dimmer"] == "100" and values["CT"] == "327"
+
+
+@pytest.mark.parametrize(
+    "command, expected",
+    [("fifty percent", 50), ("ninety nine percent", 99), ("one hundred percent", 100), ("a hundred percent", 100),
+     ("five percent", 5), ("30%", 30), ("250 percent", 100), ("zero percent", 0), ("some percent", None), ("percent", None),
+     ("thirty", None)]
+)
+def test_percent(command, expected):
+    assert get_percent(command) == expected
+
+
+@pytest.mark.parametrize("command", ["volume to fifty percent", "music at ten percent"])
+def test_other_percentages_do_not_change_the_light(sent, command):
+    process_command(command)
+    assert sent == []
+
+
 @pytest.mark.parametrize("command", ["what time is it", "lights"])
 def test_unknown_command_is_answered(switched, spoken, command):
     process_command(command)
@@ -60,5 +121,7 @@ def test_list_has_no_mistakes():
     for scene in SCENES:
         assert set(scene.on + scene.off) <= set(DEVICES), scene.say
         assert not set(scene.on) & set(scene.off), scene.say
+        assert 1 <= scene.brightness <= 100 and 153 <= scene.warmth <= 500, scene.say
+    assert all(change.answer and change.send for change in LIGHT_CHANGES)
     assert set(BULBS) <= set(LIGHTS)
     assert len({device.topic for device in DEVICES.values()}) == len(DEVICES)

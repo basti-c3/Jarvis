@@ -50,6 +50,9 @@ Training a new voice: [Readme](src/tts_service/text_to_speech_dev/Readme.md)
 ## Commands and devices
 All of them are in one list: [commands.py](src/jarvis/commands.py). A new plug or lamp is one new line there.
 
+The bulbs also understand: "lights to thirty percent", "brighter", "darker", "dim the lights", "warmer", "colder",
+"warm light", "cold light", "neutral light" and "make it chill".
+
 ## TODOs
 1. Test the following githubs 
    1. [Vosk](https://github.com/alphacep/vosk-api) and [Vosk-link](https://alphacephei.com/vosk/models)

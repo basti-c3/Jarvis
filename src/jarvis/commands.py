@@ -5,7 +5,8 @@ New device:  Add a line to DEVICES. With "say" it can be switched by voice: "Jar
              or only "<word>" to toggle it.
 New command: Add a Scene to SCENES. The answer can be any text.
 
-Music comes first, then the devices and then the scenes, each from top to bottom. The first match is used.
+Music comes first, then the devices, the brightness and warmth of the bulbs and then the scenes, each from top to bottom.
+The first match is used.
 """
 from dataclasses import dataclass
 
@@ -26,6 +27,15 @@ class Scene:
     answer: str
     on: tuple = ()  # Names of the devices
     off: tuple = ()
+    brightness: int = 100  # Of the bulbs it turns on, in percent
+    warmth: int = 327  # From 153 (cold white) to 500 (warm white)
+
+
+@dataclass(frozen=True)
+class LightChange:
+    say: tuple  # Any of these words
+    send: tuple  # Tasmota commands for all bulbs, see https://tasmota.github.io/docs/Commands/#light
+    answer: str
 
 
 DEVICES = {
@@ -42,7 +52,24 @@ DEVICE_ANSWER = "Of course, here you go!"
 LIGHTS = tuple(name for name, device in DEVICES.items() if device.is_light)
 BULBS = tuple(name for name, device in DEVICES.items() if device.is_bulb)
 
+# "Lights to thirty percent" works as well. Bulbs that are off are turned on by all of these
+BRIGHTNESS_ANSWER = "The lights are now at {percent} percent."
+LIGHT_CHANGES = [
+    LightChange(say=("brighter",), send=(("DimmerStep", 25), ("Dimmer", "+")), answer="A little brighter, Sir."),
+    LightChange(say=("darker", "docker"),  # What the speech recognition understands
+                send=(("DimmerStep", 25), ("Dimmer", "-")), answer="A little darker, Sir."),
+    LightChange(say=("dim", "down the lights", "down the light"), send=(("Dimmer", 30),), answer="Dimming the lights, Sir."),
+    LightChange(say=("warmer",), send=(("CT", "+"),) * 3, answer="A little warmer, Sir."),
+    LightChange(say=("colder", "cooler"), send=(("CT", "-"),) * 3, answer="A little colder, Sir."),
+    LightChange(say=("warm",), send=(("CT", 500),), answer="Warm light, Sir."),
+    LightChange(say=("cold",), send=(("CT", 153),), answer="Cold light, Sir."),
+    LightChange(say=("neutral",), send=(("CT", 327),), answer="Neutral light, Sir."),
+]
+
 SCENES = [
+    Scene(say=("chill", "relax"),
+          on=BULBS, brightness=20, warmth=450,
+          answer="Time to relax, Sir."),
     Scene(say=("good morning", "goodmorning"),
           on=BULBS, off=("fairy lights", "lamp"),
           answer="Turning on the lights. Good morning, Sir!"),
