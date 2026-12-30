@@ -1,5 +1,5 @@
 """
-Second, strict check of the recordings with the best speech recognition model. It needs the graphics card for itself,
+Second, strict check of all recordings with the best speech recognition model. It needs the graphics card for itself,
 so it runs after generate_training_data.py. Doubtful recordings are moved to "sorted_out". Can be stopped and continued.
 
 From the src folder: python -m tts_service.text_to_speech_dev.check_training_data
@@ -14,8 +14,7 @@ import torch
 import whisper
 from whisper.normalizers import BasicTextNormalizer, EnglishTextNormalizer
 
-from shared.paths import BASE_DIR
-from tts_service.text_to_speech_dev.generate_training_data import MAX_EXTRA_LETTERS, keep_awake
+from tts_service.text_to_speech_dev.generate_training_data import MAX_EXTRA_LETTERS, TRAINING_DATA, keep_awake
 from tts_service.phonemes import split_languages
 
 MIN_MATCH = 0.97
@@ -57,7 +56,7 @@ class StrictChecker:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", type=Path, default=BASE_DIR / "data" / "voice_training")
+    parser.add_argument("--data", type=Path, default=TRAINING_DATA)
     args = parser.parse_args()
     metadata_path, log_path, sorted_out = args.data / "metadata.csv", args.data / "strict_check.csv", args.data / "sorted_out"
     sorted_out.mkdir(exist_ok=True)

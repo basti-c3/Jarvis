@@ -1,9 +1,9 @@
 """
-Creates training data for the small voice model: XTTS reads sentences in the voice of Jarvis, and speech recognition
-checks every recording against its text. Can be stopped at any time, the next run continues.
+Creates training data for the small voice model: XTTS reads every sentence several times in the voice of Jarvis (see
+target_voice.py), and the best recording that passes a check with speech recognition is kept. Can be stopped at any time, the next run continues.
 
 From the src folder: python -m tts_service.text_to_speech_dev.generate_training_data --minutes 10
-The result is in data/voice_training, which is not in git: "wavs" and "metadata.csv" for the training, and "log.csv".
+The result is in data/voice_training_e, which is not in git: "wavs" and "metadata.csv" for the training, and "log.csv".
 """
 import argparse
 import csv
@@ -24,17 +24,19 @@ from whisper.normalizers import BasicTextNormalizer, EnglishTextNormalizer
 
 from shared.paths import BASE_DIR
 from tts_service.phonemes import split_languages
+from tts_service.text_to_speech_dev.target_voice import TargetVoice
 
 XTTS_MODEL = "tts_models/multilingual/multi-dataset/xtts_v2"
-SPEAKER = "jarvis_avg"  # The voice, made by create_voice_profile.py
+TRAINING_DATA = BASE_DIR / "data" / "voice_training_e"
 SENTENCES_FILE = Path(__file__).with_name("training_sentences.txt")
 GERMAN_SENTENCES_FILE = Path(__file__).with_name("training_sentences_german.txt")
 MORE_SENTENCES = BASE_DIR / "data" / "voice_training_texts"  # en.txt and de.txt, for example from old books
 GERMAN_SHARE = 0.2  # Of the sentences. They teach the German sounds, which Jarvis needs for song titles
 XTTS_RATE, TRAINING_RATE, WHISPER_RATE = 24000, 22050, 16000
-MAX_TRIES = 3
+MAX_TRIES = 2  # Each with several recordings
 TEMPLATE_SHARE = 0.3  # The other sentences are written ones
-PAUSE = 0.03  # Seconds between two languages, in addition to the silence around each part
+PAIR_SHARE = 0.25  # Of the written ones. Two sentences in one recording teach the pause between them
+MAX_PAIR_LETTERS = 160
 MIN_MATCH = 0.9  # How much of the text has to be recognized, 1 is all of it
 MAX_EXTRA_LETTERS = 1  # XTTS sometimes adds a sound or a word after a short sentence
 LETTERS_PER_SECOND = (7, 28)  # Outside of this, words are missing, or there are long pauses or extra sounds
@@ -87,11 +89,17 @@ def read_sentences(*paths):
     return [line for line in reversed(lines) if line]
 
 
+def take_written(sentences, rng):
+    text = sentences.pop()
+    if sentences and rng.random() < PAIR_SHARE and len(text) + len(sentences[-1]) < MAX_PAIR_LETTERS:
+        text = f"{text} {sentences.pop()}"
+    return text
+
+
 def create_sentences(rng):
     """First the written sentences mixed with templates, then only templates until all combinations are used."""
     english = read_sentences(SENTENCES_FILE, MORE_SENTENCES / "en.txt")
-    german = [f"[de]{sentence}[/de]" 
-              for sentence in read_sentences(GERMAN_SENTENCES_FILE, MORE_SENTENCES / "de.txt")]
+    german = read_sentences(GERMAN_SENTENCES_FILE, MORE_SENTENCES / "de.txt")
 
     def fill_template(is_german):
         song, artist = rng.choice(GERMAN_SONGS if is_german else SONGS)
@@ -104,7 +112,12 @@ def create_sentences(rng):
         is_german = rng.random() < GERMAN_SHARE
         written = german if is_german else english
         use_template = not written or rng.random() < TEMPLATE_SHARE
-        sentence = fill_template(is_german) if use_template else written.pop()
+        if use_template:
+            sentence = fill_template(is_german)
+        else:
+            sentence = take_written(written, rng)
+            if is_german:
+                sentence = f"[de]{sentence}[/de]"
         if sentence in seen:
             failures += 1
             continue
@@ -128,12 +141,6 @@ def load_xtts():
     from TTS.tts.models.xtts import XttsArgs, XttsAudioConfig
     torch.serialization.add_safe_globals([XttsConfig, XttsAudioConfig, BaseDatasetConfig, XttsArgs])
     return TTS(model_name=XTTS_MODEL).to("cuda")
-
-
-def trim_silence(audio, rate, keep=0.1):
-    loud = np.flatnonzero(np.abs(audio) > 0.02 * np.abs(audio).max())
-    margin = int(keep * rate)
-    return audio[max(loud[0] - margin, 0):loud[-1] + margin]
 
 
 class Checker:
@@ -160,26 +167,35 @@ class Checker:
         return match, heard, None
 
 
-def speak(tts, checker, text, speaker=SPEAKER):
+def speak_part(voice, checker, text, language):
+    """Returns the best recording that passes the check, or the best one of all with the reason to reject it."""
+    spoken_text = text if language == "en" else text.rstrip(".")  # In German, XTTS may read "Punkt" out loud
+    first = None
+    for audio in voice.speak(spoken_text, language):
+        result = checker.check(text, audio, language)
+        if result[2] is None:
+            return audio, result
+        first = first or (audio, result)
+    return first
+
+
+def speak(voice, checker, text):
     """Speaks each language on its own, as XTTS cannot mix them. Returns the audio and the worst result of the checks."""
     pieces, results = [], []
     for language, part in split_languages(text):
         if not re.search(r"\w", part):
             continue  # Only the full stop after a German title
-        spoken_text = part if language == "en" else part.rstrip(".")  # In German, XTTS may read "Punkt" out loud
-        audio = np.array(tts.tts(text=spoken_text, speaker=speaker, language=language, split_sentences=False), dtype=np.float32)
-        audio = trim_silence(audio, XTTS_RATE)
-        results.append(checker.check(part, audio, language))
-        pieces += [audio, np.zeros(int(PAUSE * XTTS_RATE), dtype=np.float32)]
+        audio, result = speak_part(voice, checker, part, language)
+        results.append(result)
+        pieces.append(audio)
     rejected = next((reason for _, _, reason in results if reason), None)
-    return np.concatenate(pieces[:-1]), min(match for match, _, _ in results), " / ".join(r[1] for r in results), rejected
+    return voice.finish(np.concatenate(pieces)), min(match for match, _, _ in results), " / ".join(r[1] for r in results), rejected
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--minutes", type=float, default=10, help="How much speech to have in the end")
-    parser.add_argument("--out", type=Path, default=BASE_DIR / "data" / "voice_training")
-    parser.add_argument("--speaker", default=SPEAKER, help="Name of the voice. For another one, use another --out folder")
+    parser.add_argument("--out", type=Path, default=TRAINING_DATA, help="For another voice, use another folder")
     args = parser.parse_args()
     wavs = args.out / "wavs"
     wavs.mkdir(parents=True, exist_ok=True)
@@ -198,7 +214,7 @@ def main():
 
     keep_awake()
     torch.manual_seed(count)  # Not the same result again when continuing
-    tts, checker = load_xtts(), Checker()
+    voice, checker = TargetVoice(load_xtts(), args.out / "film_sound.npy"), Checker()
     start = time.time()
     with log_path.open("a", encoding="utf-8", newline="") as log_file, metadata_path.open("a", encoding="utf-8") as metadata:
         log = csv.writer(log_file)
@@ -213,7 +229,7 @@ def main():
                 count += 1
                 name = f"jarvis_{count:05d}"
                 began = time.time()
-                audio, match, heard, rejected = speak(tts, checker, text, args.speaker)
+                audio, match, heard, rejected = speak(voice, checker, text)
                 duration = len(audio) / XTTS_RATE
                 if not rejected:
                     soundfile.write(wavs / f"{name}.wav", resample_poly(audio, TRAINING_RATE // 150, XTTS_RATE // 150),

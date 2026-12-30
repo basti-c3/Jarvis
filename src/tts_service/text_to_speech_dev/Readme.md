@@ -1,19 +1,22 @@
 # Training the voice
-The big model XTTS speaks thousands of sentences with the voice profile `jarvis_avg`, and a small model that is fast
-enough for the Raspberry Pi learns from them. All commands from the `src` folder, each can be stopped and continued:
+The big model XTTS speaks thousands of sentences, and a small model that is fast enough for the Raspberry Pi learns from
+them. `target_voice.py` describes the voice: which recordings it is blended from, how many times each sentence is spoken
+to keep the best one, and the settings of XTTS. `voice_sound.py` adds the sound of the film and shortens the pauses.
+All commands from the `src` folder, each can be stopped and continued:
 
 | Step | Command | Result |
 |---|---|---|
-| 0. Only for a new voice | `python -m tts_service.text_to_speech_dev.create_voice_profile jarvis_new <folder with recordings>` | a voice profile for XTTS and a sample to listen to |
-| 1. Speak the sentences | `python -m tts_service.text_to_speech_dev.generate_training_data --minutes 190` | `data/voice_training` |
+| 1. Speak the sentences | `python -m tts_service.text_to_speech_dev.generate_training_data --minutes 190` | `data/voice_training_e` |
 | 2. Remove bad recordings | `python -m tts_service.text_to_speech_dev.check_training_data` | the same folder, without them |
-| 3. Train | `python -m tts_service.text_to_speech_dev.train_small_voice --minutes 480` | `data/voice_model`, with samples |
+| 3. Train | `python -m tts_service.text_to_speech_dev.train_small_voice --minutes 480` | `data/voice_model_e`, with samples |
 | 4. Make it ready for Jarvis | `python -m tts_service.text_to_speech_dev.export_voice` | `models/jarvis_voice` |
 
-For a new voice, first listen to the sample of step 0. Then add `--speaker jarvis_new --out ../data/voice_training_new`
-to step 1, and give the new folders to the other steps (`--data`, `--out` and `--model`).
+After about 5,000 steps, the way of speaking gets no better, only the sound does. Then add `--only-sound` to step 3.
 
-For a bigger model, change `SMALL_DECODER` in `train_small_voice.py`, use another `--out` folder and repeat steps 3 and 4.
+For another voice, change the recordings in `target_voice.py`, use a new folder in step 1 (`--out`) and give the new
+folders to the other steps (`--data`, `--out` and `--model`).
+
+For a bigger model, change `WIDTH` in `train_small_voice.py`, use another `--out` folder and repeat steps 3 and 4.
 Jarvis needs no change, as long as it is the same kind of model (VITS).
 
 # Setup

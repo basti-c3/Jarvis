@@ -1,13 +1,17 @@
 """
 Trains the small voice model that is fast enough for the Raspberry Pi, on the recordings of generate_training_data.py.
-It continues from the model of June 2025, only the part that produces the sound is new and smaller.
-Can be stopped at any time, the next run continues from the last checkpoint.
+It continues from an earlier model. The part that produces the sound may be wider than before: it sounds the same at
+first, and then learns to use the additional channels.
+Can be stopped at any time, the next run continues from the last checkpoint. After about 5,000 steps, the way of
+speaking gets no better and the model only memorizes the sentences. The sound still improves: use --only-sound then.
 
 From the src folder: python -m tts_service.text_to_speech_dev.train_small_voice --minutes 60
 """
 import argparse
+import math
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -15,17 +19,23 @@ import soundfile
 import torch
 from TTS.config import load_config
 from TTS.tts.models.vits import Vits
+from torch.nn.utils.parametrize import is_parametrized
 from torch.nn.utils.rnn import pad_sequence
 
 from shared.paths import BASE_DIR
-from tts_service.text_to_speech_dev.generate_training_data import keep_awake
+from tts_service.text_to_speech_dev.generate_training_data import TRAINING_DATA, keep_awake
 from tts_service.phonemes import to_phonemes
 
-START_MODEL = BASE_DIR / "data/voice_cloning/Jarvis/Jarvis_voice_model-June-17-2025_11+11PM-643fbfb"
-SMALL_DECODER = dict(resblock_type_decoder="2", resblock_kernel_sizes_decoder=[3, 5, 7],
+CONFIG = BASE_DIR / "data/voice_cloning/Jarvis/Jarvis_voice_model-June-17-2025_11+11PM-643fbfb" / "config.json"
+START_MODEL = BASE_DIR / "data" / "voice_model" / "checkpoint.pth"
+START_WIDTH, WIDTH = 256, 384  # The Pi needs about 0.13 and 0.20 seconds for each second of speech, 512 would be 0.29
+DECODER = dict(resblock_type_decoder="2", resblock_kernel_sizes_decoder=[3, 5, 7],
                      resblock_dilation_sizes_decoder=[[1, 2], [2, 6], [3, 12]], upsample_rates_decoder=[8, 8, 4],
-                     upsample_initial_channel_decoder=256, upsample_kernel_sizes_decoder=[16, 16, 8])
-KEEP_EVERY = 10_000  # Steps
+                     upsample_kernel_sizes_decoder=[16, 16, 8])
+KEEP_EVERY = 5_000  # Steps
+LEARNING_RATE = 2e-4
+WARM_UP = 300  # Steps
+HELD_OUT = 24  # Recordings that are not used, to compare models later
 TEST_SENTENCES = [
     "Good evening, Sir. The lights in the living room are now on.",
     "I could not find that song, but I have found three playlists that you might like. Which one would you prefer?",
@@ -33,23 +43,61 @@ TEST_SENTENCES = [
 ]
 
 
-def create_model():
-    config = load_config(str(START_MODEL / "config.json"))
-    for name, value in SMALL_DECODER.items():
+def create_model(width=WIDTH):
+    config = load_config(str(CONFIG))
+    for name, value in DECODER.items():
         setattr(config.model_args, name, value)
+    config.model_args.upsample_initial_channel_decoder = width
     config.model_args.init_discriminator = True
-    config.lr_gen = config.lr_disc = 2e-4
+    config.lr_gen = config.lr_disc = LEARNING_RATE
     return Vits.init_from_config(config, verbose=False), config
 
 
+@torch.no_grad()
+def widen(old_decoder, new_decoder):
+    """The old channels keep their values and ignore the new ones at first, so the sound stays the same."""
+    new_layers = dict(new_decoder.named_modules())
+    for name, old in old_decoder.named_modules():
+        if not isinstance(old, (torch.nn.Conv1d, torch.nn.ConvTranspose1d)):
+            continue
+        new, turned = new_layers[name], isinstance(old, torch.nn.ConvTranspose1d)
+        old_weight, weight = old.weight, torch.randn_like(new.weight) * old.weight.std()
+        if turned:  # There, the incoming channels come first
+            old_weight, weight = old_weight.transpose(0, 1), weight.transpose(0, 1)
+        outgoing, incoming = old_weight.shape[:2]
+        weight[:outgoing] = 0
+        weight[:outgoing, :incoming] = old_weight
+        weight = (weight.transpose(0, 1) if turned else weight).contiguous()
+        if is_parametrized(new):  # Saved as direction and size
+            new.weight = weight
+        else:
+            new.weight.copy_(weight)
+        if old.bias is not None:
+            new.bias.zero_()
+            new.bias[:outgoing] = old.bias
+
+
 def load_start_weights(model):
-    weights = torch.load(START_MODEL / "best_model.pth", map_location="cpu", weights_only=False)["model"]
-    own = model.state_dict()
-    fitting = {name: value for name, value in weights.items()
-               if not name.startswith("waveform_decoder.") and name in own and own[name].shape == value.shape}
-    model.load_state_dict(fitting, strict=False)
-    missing = {name.split(".")[0] for name in own if name not in fitting}
-    print(f"Took over {len(fitting)} of {len(own)} weights, new: {', '.join(sorted(missing))}")
+    weights = torch.load(START_MODEL, map_location="cpu", weights_only=False)["model"]
+    old, _ = create_model(START_WIDTH)
+    old.load_state_dict(weights)
+    model.load_state_dict({name: value for name, value in weights.items() if not name.startswith("waveform_decoder.")},
+                          strict=False)
+    widen(old.waveform_decoder, model.waveform_decoder)
+    print(f"Took over {START_MODEL}, with {WIDTH} instead of {START_WIDTH} channels")
+
+
+def train_only_sound(model):
+    """Pronunciation, melody and timing stay as they are."""
+    for name, part in model.named_children():
+        if name not in ("waveform_decoder", "disc"):
+            part.requires_grad_(False)
+
+
+def learning_rate(step, progress):
+    """Compared to the full one: rises at the start, and falls to a tenth in the last 60 % of the run to clean up."""
+    falling = max(0.0, (min(progress, 1) - 0.4) / 0.6)
+    return min(1, (step + 1) / WARM_UP) * (0.1 + 0.9 * (1 + math.cos(math.pi * falling)) / 2)
 
 
 def to_tokens(model, text):
@@ -60,13 +108,21 @@ def to_tokens(model, text):
     return ids
 
 
-def load_recordings(model, folder):
-    recordings = []
-    for line in (folder / "metadata.csv").read_text(encoding="utf-8").splitlines():
-        name, text = line.split("||")
+def split_recordings(folder):
+    """The names and texts to train with, and those that are held out."""
+    entries = [line.split("||") for line in (folder / "metadata.csv").read_text(encoding="utf-8").splitlines()]
+    held_out = random.Random(1).sample(entries, HELD_OUT)
+    return [entry for entry in entries if entry not in held_out], held_out
+
+
+def load_recordings(model, folder, entries):
+    def load(entry):
+        name, text = entry
         audio, _ = soundfile.read(folder / "wavs" / f"{name}.wav", dtype="float32")
-        recordings.append((torch.LongTensor(to_tokens(model, text)), torch.from_numpy(audio)))
-    return recordings
+        return torch.LongTensor(to_tokens(model, text)), torch.from_numpy(audio)
+
+    with ThreadPoolExecutor(12) as pool:  # Each text starts espeak, one after the other takes 15 minutes
+        return list(pool.map(load, entries))
 
 
 def create_batches(recordings, batch_size, max_seconds):
@@ -108,11 +164,12 @@ def save_samples(model, folder, step):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", type=Path, default=BASE_DIR / "data" / "voice_training")
-    parser.add_argument("--out", type=Path, default=BASE_DIR / "data" / "voice_model")
+    parser.add_argument("--data", type=Path, default=TRAINING_DATA)
+    parser.add_argument("--out", type=Path, default=BASE_DIR / "data" / "voice_model_e")
     parser.add_argument("--batch", type=int, default=16, help="Smaller if the graphics memory is full")
     parser.add_argument("--batch-seconds", type=float, default=56, help="Longest total length of a batch")
     parser.add_argument("--minutes", type=float, default=60, help="How long to train in this run")
+    parser.add_argument("--only-sound", action="store_true", help="Do not change the way of speaking any more")
     parser.add_argument("--save-every", type=int, default=1000, help="Steps between two checkpoints")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -121,7 +178,7 @@ def main():
     keep_awake()
     torch.backends.cudnn.benchmark = False  # The lengths change all the time
     model, config = create_model()
-    recordings = load_recordings(model, args.data)
+    recordings = load_recordings(model, args.data, split_recordings(args.data)[0])
     print(f"{len(recordings)} recordings, {sum(len(a) for _, a in recordings) / 22050 / 60:.1f} minutes")
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False) if checkpoint_path.exists() else None
     if checkpoint:
@@ -138,6 +195,8 @@ def main():
             optimizer.load_state_dict(state)
         print(f"Continuing at step {step}")
     del checkpoint
+    if args.only_sound:
+        train_only_sound(model)
     criterion = [c.cuda() for c in model.get_criterion()]
 
     def save():
@@ -154,8 +213,11 @@ def main():
         with torch.no_grad():
             batch = model.format_batch_on_device(batch)
         losses = {}
+        rate = LEARNING_RATE * learning_rate(step, (time.time() - start) / (args.minutes * 60))
         for index, optimizer in enumerate(optimizers):
             optimizer.zero_grad(set_to_none=True)
+            for group in optimizer.param_groups:
+                group["lr"] = rate
             with torch.autocast("cuda", dtype=torch.float16):
                 _, loss = model.train_step(batch, criterion, index)
             scalers[index].scale(loss["loss"]).backward()

@@ -17,7 +17,7 @@ from tts_service.text_to_speech_dev.train_small_voice import create_model
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", type=Path, default=BASE_DIR / "data" / "voice_model" / "checkpoint.pth")
+    parser.add_argument("--model", type=Path, default=BASE_DIR / "data" / "voice_model_e" / "checkpoint.pth")
     parser.add_argument("--out", type=Path, default=VOICE_DIR)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
