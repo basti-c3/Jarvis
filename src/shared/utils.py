@@ -20,6 +20,7 @@ def Warn(message, *args):
         print(f"\033[91m{message}\033[0m")
 
 
+SLOW_SIGNAL: str = "[slower {}]"  # In front of a text that Jarvis should say more slowly, 1.2 is a little
 STOP_SIGNAL: str = "protocol suicide"
 
 

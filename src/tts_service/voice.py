@@ -47,13 +47,15 @@ class Voice:
         return numbers
 
     @lru_cache(maxsize=50)  # The usual answers are only computed once
-    def speak(self, text):
+    def speak(self, text, slower=1):
         numbers = self.to_numbers(text)
         if len(numbers) == 1:
             raise ValueError("There is nothing to say in this text")
+        variation, length, length_variation = self.settings["scales"]
+        scales = [variation, length * slower, length_variation]
         audio = self.session.run(None, {"input": np.array([numbers], dtype=np.int64),
                                         "input_lengths": np.array([len(numbers)], dtype=np.int64),
-                                        "scales": np.array(self.settings["scales"], dtype=np.float32)})[0]
+                                        "scales": np.array(scales, dtype=np.float32)})[0]
         return _set_loudness(audio.reshape(-1))
 
 
@@ -66,12 +68,13 @@ def main():
     from tts_service.utils import play
     parser = argparse.ArgumentParser()
     parser.add_argument("text")
+    parser.add_argument("--slower", type=float, default=1, help="How much longer the sounds are, e.g. 1.2")
     parser.add_argument("--save", help="Save to this WAV file instead of playing")
     args = parser.parse_args()
     voice = get_voice()
     voice.speak("Good evening, Sir.")  # The first time is slower
     start = time.perf_counter()
-    audio = voice.speak(args.text)
+    audio = voice.speak(args.text, args.slower)
     print(f"Computed {len(audio) / voice.sample_rate:.1f} s of speech in {time.perf_counter() - start:.2f} s")
     if args.save:
         import soundfile

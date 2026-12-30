@@ -18,6 +18,7 @@ CURRENT = ("temperature_2m", "apparent_temperature", "precipitation", "snowfall"
 HOURLY = ("temperature_2m", "apparent_temperature", "precipitation_probability", "precipitation", "snowfall",
           "weather_code", "wind_gusts_10m")
 DAILY = ("temperature_2m_max", "uv_index_max")
+SLOWER = 1.2  # How much longer the sounds are than in short answers
 REQUEST_TIMEOUT = (3, 5)  # Seconds to connect / to answer
 
 # When something is worth mentioning
@@ -164,7 +165,7 @@ class MorningReport(Report):
     look_up = staticmethod(get_weather)
 
     def say(self):
-        jarvis.say(replies.TIME, time=say_time(datetime.now()))
+        jarvis.say(replies.TIME, slower=SLOWER, time=say_time(datetime.now()))
         try:
             sentences = list(create_sentences(self._result.result()))
         except Exception as error:  # Anything can be wrong with an answer from the internet
@@ -172,4 +173,4 @@ class MorningReport(Report):
             jarvis.say(replies.NO_WEATHER)
             return
         for variants, values in sentences:
-            jarvis.say(variants, **values)
+            jarvis.say(variants, slower=SLOWER, **values)

@@ -132,6 +132,7 @@ def test_says_everything(answers, spoken):
     assert len(spoken) == 4  # Time, temperature, rain, umbrella
     assert "80" in spoken[2]
     assert not any("{" in sentence for sentence in spoken)
+    assert set(spoken.speeds) == {1.2}
 
 
 @pytest.mark.parametrize("problem", [[requests.ConnectionError("offline")] * 2, [{"error": True}]])

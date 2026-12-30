@@ -7,6 +7,8 @@ import soundfile as sf
 
 import tts_service.utils as utils
 from tts_service import voice as voice_module
+import tts_service.phonemes as phonemes_module
+from shared.utils import SLOW_SIGNAL
 from tts_service.phonemes import split_languages, to_phonemes
 from tts_service.voice import LOUDNESS, Voice
 
@@ -55,6 +57,26 @@ def test_say_plays_the_speech(voice, monkeypatch):
     utils.say("ab")
     (audio, rate), = played
     assert rate == 1000 and len(audio) == 500
+
+
+def test_marked_sentences_are_slower(voice, monkeypatch):
+    monkeypatch.setattr(utils, "get_voice", lambda: voice)
+    monkeypatch.setattr(utils, "play_on_speaker", lambda path: None)
+    utils.say("ab")
+    utils.say(SLOW_SIGNAL.format(1.2) + "ab")  # Not the one from before, although the text is the same
+    assert [request["scales"].tolist() for request in voice.requests] == [
+        pytest.approx([0.6, 1, 0.8]), pytest.approx([0.6, 1.2, 0.8])]
+    assert voice.requests[1]["input"].tolist() == [[9, 1, 9, 2, 9]]
+
+
+@pytest.mark.parametrize("written", ["vˈʏɾtsbʊɐk", "vˈyɾtsb??k"])
+def test_german_sounds_are_the_same_everywhere(monkeypatch, written):
+    answer = SimpleNamespace(stdout=written.encode())
+    monkeypatch.setattr(phonemes_module.subprocess, "run", lambda *args, **kwargs: answer)
+    phonemes_module._espeak.cache_clear()
+    assert to_phonemes("[de]Würzburg[/de]") == "vˈyɾtsbʊɾk"
+    assert to_phonemes("Würzburg") == written  # Only in German
+    phonemes_module._espeak.cache_clear()
 
 
 def test_missing_voice_is_explained(tmp_path):

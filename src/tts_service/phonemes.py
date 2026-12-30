@@ -7,6 +7,9 @@ import subprocess
 from functools import lru_cache
 
 ESPEAK_LANGUAGES = {"en": "en-gb", "de": "de"}
+# Versions of espeak-ng write some German sounds differently: the "ü" of "Würzburg", and the "ur" of "Hamburg" (one on
+# Windows only writes "??"). The second way is the one that the voice says best
+SAME_SOUNDS = {"de": (("ʏ", "y"), ("ʊɐ", "ʊɾ"), ("??", "ʊɾ"))}
 PUNCTUATION = re.compile(r"\s*([,.!?;:]+)\s*")
 
 
@@ -25,7 +28,10 @@ def _espeak(text, language):
     result = subprocess.run(["espeak-ng", "-q", "-b", "1", "--ipa=1", "-v", ESPEAK_LANGUAGES[language], "--stdin"],
                             input=(text + "\n").encode("utf-8"), capture_output=True, check=True)
     sounds = " ".join(result.stdout.decode("utf-8").split())
-    return re.sub(r"\(.+?\)", "", sounds).replace("_", "")  # Without marks such as (en) for foreign words
+    sounds = re.sub(r"\(.+?\)", "", sounds).replace("_", "")  # Without marks such as (en) for foreign words
+    for written, spoken in SAME_SOUNDS.get(language, ()):
+        sounds = sounds.replace(written, spoken)
+    return sounds
 
 
 def to_phonemes(text):

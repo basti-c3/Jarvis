@@ -19,9 +19,19 @@ import requests
 
 import jarvis.Jarvis
 import jarvis.spotify.SpotifyApiCommunicationService as spotify_api_module
+from tts_service.utils import SLOWER
 
 
 class Spoken(list):
+    def __init__(self):
+        super().__init__()
+        self.speeds = []  # How much slower each of them was said
+
+    def add(self, text):
+        signal = SLOWER.match(text)
+        self.speeds.append(float(signal.group(1)) if signal else 1)
+        self.append(text[signal.end():] if signal else text)
+
     def is_one_of(self, variants, **values):
         """Whether exactly one thing was said, which is one of the variants."""
         return len(self) == 1 and self[0] in [variant.format(**values) for variant in variants]
@@ -31,7 +41,7 @@ class Spoken(list):
 def spoken(monkeypatch):
     """Collects everything Jarvis says instead of playing it."""
     texts = Spoken()
-    monkeypatch.setattr(jarvis.Jarvis, "send_tts_service", texts.append)
+    monkeypatch.setattr(jarvis.Jarvis, "send_tts_service", texts.add)
     return texts
 
 

@@ -11,6 +11,7 @@ from email.utils import parsedate_to_datetime
 import requests
 
 from jarvis import replies
+from jarvis.core.german_names import mark_german_names
 from jarvis.core.report import Report
 from jarvis.Jarvis import jarvis
 from shared.utils import Warn
@@ -20,6 +21,7 @@ GERMANY = "https://rss.dw.com/rdf/rss-en-ger"  # Deutsche Welle in English
 WORLD_HEADLINES, GERMAN_HEADLINES = 4, 2
 REQUEST_TIMEOUT = (3, 5)  # Seconds to connect / to answer
 MAX_WORDS = 16
+SLOWER = 1.5  # How much longer the sounds are than in short answers
 
 # These are not about something that happened
 NO_NEWS = re.compile(r"\?|^(how|why|what|who|when|where|watch|listen|in pictures|more than just|quiz|live)\b|\blive updates\b", re.I)
@@ -82,7 +84,7 @@ def choose(headlines, number, already_said=()):
 def for_the_voice(headline):
     for pattern, replacement in SPOKEN:
         headline = re.sub(pattern, replacement, headline)
-    headline = " ".join(headline.split())
+    headline = mark_german_names(" ".join(headline.split()))
     return headline if headline.endswith((".", "!")) else f"{headline}."
 
 
@@ -114,8 +116,8 @@ class NewsReport(Report):
             jarvis.say(replies.NO_NEWS)
             return
         for headline in world:
-            jarvis.say(for_the_voice(headline))
+            jarvis.say(for_the_voice(headline), slower=SLOWER)
         if german:
-            jarvis.say(replies.NEWS_GERMANY)
+            jarvis.say(replies.NEWS_GERMANY, slower=SLOWER)
         for headline in german:
-            jarvis.say(for_the_voice(headline))
+            jarvis.say(for_the_voice(headline), slower=SLOWER)

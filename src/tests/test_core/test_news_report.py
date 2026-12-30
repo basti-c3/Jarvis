@@ -49,6 +49,9 @@ def test_what_is_not_news(headline):
     ("Fine of €30m for airline", "Fine of 30 million euros for airline."),
     ("Prices rise 3.1% – more to come", "Prices rise 3 point 1 percent, more to come."),
     ("Jets of 35-year-old crash", "Jets of 35-year-old crash."),
+    ("Fire in Würzburg", "Fire in [de]Würzburg[/de]."),
+    ("Leverkusen’s mayor on Merz's visit", "[de]Lewerkuhsens[/de] mayor on [de]Merz[/de] visit."),
+    ("Berliners celebrate", "Berliners celebrate."),
     ("R&D budget cut!", "R and D budget cut!"),
 ])
 def test_headlines_for_the_voice(headline, expected):
@@ -59,7 +62,7 @@ def test_headlines_for_the_voice(headline, expected):
 def feeds(monkeypatch):
     """What the sources answer."""
     feeds = {news_report.WORLD: feed("Storm hits Portugal", "Bridge opens in Norway"),
-             news_report.GERMANY: feed("Berlin opens airport")}
+             news_report.GERMANY: feed("Airport opens near Hanover")}
 
     def get(url, **kwargs):
         if isinstance(feeds[url], Exception):
@@ -74,7 +77,8 @@ def test_says_the_news(feeds, spoken):
     NewsReport().say()
     assert spoken[:2] == ["Storm hits Portugal.", "Bridge opens in Norway."]
     assert spoken[2] in replies.NEWS_GERMANY
-    assert spoken[3:] == ["Berlin opens airport."]
+    assert spoken[3:] == ["Airport opens near Hanover."]
+    assert set(spoken.speeds) == {news_report.SLOWER}
 
 
 def test_one_source_is_missing(feeds, spoken):
