@@ -468,14 +468,21 @@ VOLUME = (
 
 # ---------- Not found or not understood ----------
 NOT_UNDERSTOOD = (
-    "Sorry, Sir. Could you repeat that?",
     "I did not get that, Sir.",
-    "Once more, please, Sir.",
+    "Sorry, Sir. That made no sense to me.",
     "Was that English, Sir?",
     "I am smart, Sir, but not that smart.",
     "Fascinating. I have no idea what you mean.",
     "My manual says nothing about that, Sir.",
     "Did you swallow a frog, Sir?",
+)
+ASK_AGAIN = (  # Follows after NOT_UNDERSTOOD, but only the first time. Then he listens again
+    "Would you mind repeating that?",
+    "Again, please.",
+    "Could you repeat that?",
+    "Once more, please.",
+    "One more time?",
+    "Could you say that again?",
 )
 PLAY_WHAT = (
     "I did not catch the song, Sir.",

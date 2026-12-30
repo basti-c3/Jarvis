@@ -1,3 +1,6 @@
+import queue
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import requests
@@ -28,8 +31,9 @@ class FakeWakeWord:
 class FakeRecorder:
     """Ends every command after 20 chunks."""
 
-    def __init__(self, audio=None, test_command=None):
+    def __init__(self, audio=None, test_command=None, is_repetition=False):
         self.count = 0
+        self.is_repetition = is_repetition
 
     def add(self, audio_chunk, silence_time):
         self.count += 1
@@ -48,12 +52,12 @@ def run(monkeypatch):
     monkeypatch.setattr(process_audio, "stop_stt_service", lambda: None)
     monkeypatch.setattr(process_audio, "send_tts_service", lambda **kwargs: None)
 
-    def _run(action, commands=3, detect_at=(0,)):
+    def _run(action, commands=3, detect_at=(0,), takes_repetition=False):
         executed = []
 
-        def execute(command_str):
+        def execute(command_str, is_repetition):
             executed.append(command_str)
-            action()
+            return action(is_repetition) if takes_repetition else action()
 
         chunks = [CHUNK] * (CHUNKS_PER_COMMAND * commands)
 
@@ -63,6 +67,9 @@ def run(monkeypatch):
                     stop_event.set()
                     return CHUNK
                 return chunks.pop()
+
+            def get_nowait(self):
+                raise queue.Empty
 
         stop_event.clear()
         monkeypatch.setattr(assistant, "_wake_word", FakeWakeWord(detect_at))
@@ -98,6 +105,31 @@ def test_says_that_the_internet_is_the_problem(run, spoken):
 
 def test_successful_command_is_executed_only_once(run):
     assert run(lambda: None)[0] == 1
+
+
+def test_listens_again_only_once(run, monkeypatch):
+    tries, events = [], []
+    monkeypatch.setattr(process_audio, "music_volume", SimpleNamespace(
+        turn_down=lambda: events.append("down"), turn_up=lambda: events.append("up")))
+    monkeypatch.setattr(assistant, "forget_audio", lambda: events.append("forget"))
+
+    def not_understood(is_repetition):
+        tries.append(is_repetition)
+        events.append("command")
+        return not is_repetition
+
+    run(not_understood, takes_repetition=True)
+    assert tries == [False, True]  # The second one without the wake word
+    assert events[:5] == ["down", "command", "forget", "command", "up"]  # Quiet music until the end
+
+
+def test_forgets_its_own_voice(monkeypatch):
+    audio = queue.Queue()
+    monkeypatch.setattr(assistant, "_audio_queue", audio)
+    audio.put(CHUNK)
+    audio.put(CHUNK)
+    assistant.forget_audio()
+    assert audio.empty()
 
 
 def test_next_command_works_after_a_failed_one(run):

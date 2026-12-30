@@ -36,7 +36,7 @@ def record(monkeypatch):
     monkeypatch.setattr(module, "prepare_command", lambda command: None)
     monkeypatch.setattr(module.threading, "Thread", RunAtOnce)
 
-    def _record(texts, at_wake_word="jarvis", speech_seconds=1.0):
+    def _record(texts, at_wake_word="jarvis", speech_seconds=1.0, is_repetition=False):
         class FakeConnection:
             is_closed = False
 
@@ -55,7 +55,11 @@ def record(monkeypatch):
                 FakeConnection.is_closed = True
 
         monkeypatch.setattr(module, "SttConnection", FakeConnection)
-        recorder = CommandRecorder(np.zeros(16000, dtype=np.int16))
+        if is_repetition:
+            texts, at_wake_word = texts[1:] or texts, texts[0]
+            recorder = CommandRecorder(is_repetition=True)
+        else:
+            recorder = CommandRecorder(np.zeros(16000, dtype=np.int16))
         seconds = silence = 0
         while True:
             seconds += config.BUFFER_DURATION
@@ -99,6 +103,21 @@ def test_no_reply_during_a_command(record, spoken, texts):
 def test_replies_are_no_commands():
     for reply in replies.WAKE_WORD:  # The microphone could hear them
         assert get_end_pause(reply.lower().strip(".?")) is None
+
+
+@pytest.mark.parametrize("texts, expected, pause", [
+    (["louder"], "louder", KNOWN), (["jarvis louder"], "louder", KNOWN),
+    (["", "what time is it"], "what time is it", config.COMMAND_END_PAUSE_LENGTH)])
+def test_repeated_command_needs_no_wake_word(record, spoken, texts, expected, pause):
+    command, waited = record(texts, speech_seconds=3, is_repetition=True)
+    assert command == expected and spoken == []
+    assert waited == pytest.approx(pause, abs=0.1)
+
+
+def test_waits_quietly_for_the_repetition(record, spoken):
+    command, waited = record([""], speech_seconds=0, is_repetition=True)
+    assert command == "" and spoken == []  # No "Yes, Sir?" as he has just asked
+    assert waited == pytest.approx(UNKNOWN, abs=0.1)
 
 
 def test_long_command_ends(record):

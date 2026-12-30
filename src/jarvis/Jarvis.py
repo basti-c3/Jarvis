@@ -1,3 +1,4 @@
+import queue
 import random
 
 from jarvis.core.music_volume import music_volume
@@ -15,9 +16,16 @@ class Jarvis:
     @property
     def audio_queue(self):
         if self._audio_queue is None:
-            from queue import Queue
-            self._audio_queue = Queue()
+            self._audio_queue = queue.Queue()
         return self._audio_queue
+
+    def forget_audio(self):
+        """What the microphone recorded until now, e.g. the voice of Jarvis himself."""
+        while True:
+            try:
+                self.audio_queue.get_nowait()
+            except queue.Empty:
+                return
 
     @property
     def wake_word(self):

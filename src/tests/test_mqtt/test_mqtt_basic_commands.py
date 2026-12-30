@@ -257,9 +257,19 @@ def test_other_percentages_do_not_change_the_light(sent, command):
 
 @pytest.mark.parametrize("command", ["what time is it", "lights"])
 def test_unknown_command_is_answered(switched, spoken, command):
-    process_command(command)
+    assert process_command(command)  # Listens again
     assert switched == {}
+    assert len(spoken) == 2 and spoken[0] in replies.NOT_UNDERSTOOD and spoken[1] in replies.ASK_AGAIN
+
+
+def test_asks_only_once_to_repeat_the_command(switched, spoken):
+    assert not process_command("what time is it", is_repetition=True)
     assert spoken.is_one_of(replies.NOT_UNDERSTOOD)
+
+
+@pytest.mark.parametrize("command", ["", "turn on the lights", "volume to ten percent"])
+def test_does_not_listen_again_after_other_commands(switched, command):
+    assert not process_command(command)
 
 
 def test_empty_command_is_ignored(switched, spoken):

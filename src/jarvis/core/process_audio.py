@@ -54,8 +54,11 @@ def _process_audio_queue(test_command=None):
                 is_finished = recorder.add(audio_chunk.flatten(), detected_silence_time)
                 if is_finished:
                     command = recorder.finish()
-                    if command is not None:
-                        process_command(command)
+                    if command is not None and process_command(command, recorder.is_repetition):
+                        jarvis.forget_audio()  # Otherwise his own question would be the command
+                        recorder = CommandRecorder(is_repetition=True)
+                        detected_silence_time = 0
+                        is_finished = False
             elif jarvis.wake_word.process(audio_chunk) >= 0:
                 print("Wake word detected!")
                 music_volume.turn_down()

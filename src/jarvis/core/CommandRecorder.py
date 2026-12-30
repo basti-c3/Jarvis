@@ -19,8 +19,12 @@ class CommandRecorder:
     does not always need a long pause.
     """
 
-    def __init__(self, audio=np.array([], dtype=np.int16), test_command=None):
-        """:param audio: What was said right before, contains the wake word and maybe the beginning of the command"""
+    def __init__(self, audio=np.array([], dtype=np.int16), test_command=None, is_repetition=False):
+        """
+        :param audio: What was said right before, contains the wake word and maybe the beginning of the command
+        :param is_repetition: Jarvis asked to repeat the command, so it comes without the wake word
+        """
+        self.is_repetition = is_repetition
         self._test_command = test_command
         self._connection = None
         self._error = None
@@ -28,12 +32,13 @@ class CommandRecorder:
         self._length = 0  # Seconds, with the audio before the wake word
         self._seconds_since_wake_word = 0
         self._text = ""
-        self._has_replied = False
+        self._has_replied = is_repetition  # He has just said something, no "Yes, Sir?"
         if test_command is None:
             self._connection = SttConnection()
             self._request(b"start")
-            self._add_audio(audio)
-            self._send_audio()
+            if len(audio):
+                self._add_audio(audio)
+                self._send_audio()
         self._text_at_wake_word = self._text
 
     def add(self, audio_chunk, silence_time):

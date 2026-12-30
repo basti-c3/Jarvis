@@ -11,7 +11,8 @@ of a butler.
 - **Never boring:** every answer has several variants, and he never says the same one twice in a row.
 
 ## What you can say
-Start with "Jarvis". Go on without a pause, or wait for his reply first.
+Start with "Jarvis". Go on without a pause, or wait for his reply first. If he does not understand a command, he
+asks once and listens again, so just repeat it without "Jarvis".
 
 | Topic | Examples |
 |---|---|

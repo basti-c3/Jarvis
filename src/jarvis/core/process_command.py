@@ -105,20 +105,28 @@ def prepare_command(command_str):
         threading.Thread(target=spotify_service.prepare, daemon=True).start()
 
 
-def process_command(command_str):
+def process_command(command_str, is_repetition=False):
+    """
+    :param is_repetition: Whether Jarvis has already asked to repeat the command. He only asks once
+    :return: Whether he asked to repeat it now, so that he has to listen again
+    """
     command_str = command_str.lower().strip()
     if not command_str:
-        return  # Nothing was said, most likely a false wake word detection
+        return False  # Nothing was said, most likely a false wake word detection
     command_str = correct_pause(command_str)
     switch_state = get_switch_state(command_str)
 
     volume_change = get_volume_change(command_str)
     if volume_change:
         change_music_volume(volume_change)
-        return
+        return False
 
     music_command = get_music_command(command_str, switch_state)
     if music_command:
         music_command.execute()
     elif not mqtt_service.execute(command_str, switch_state):
         jarvis.say(replies.NOT_UNDERSTOOD)
+        if not is_repetition:
+            jarvis.say(replies.ASK_AGAIN)
+            return True
+    return False
