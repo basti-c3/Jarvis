@@ -2,7 +2,7 @@ import re
 import threading
 
 from jarvis import replies
-from jarvis.commands import BULBS, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, SCENES
+from jarvis.commands import BULBS, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, LIGHTS, SCENES
 from jarvis.core.music_volume import music_volume
 from jarvis.Jarvis import jarvis
 from jarvis.mqtt.MqttBulb import MqttBulb
@@ -10,6 +10,7 @@ from jarvis.mqtt.MqttDevice import MqttDevice
 from jarvis.mqtt.MqttError import MqttError
 from jarvis.mqtt.mqtt_utils import report_mqtt_error
 from jarvis.spotify.SpotifyService import spotify_service
+from shared.utils import Warn
 
 
 def _is_said(trigger, command_str, switch_state):
@@ -61,7 +62,7 @@ class MqttService:
         """A function that executes the command, or None if it is not about a device or a scene."""
         for name, device in DEVICES.items():
             if any(word in command_str for word in device.say):
-                return lambda: self._run(lambda: self._switch_device(name, switch_state), replies.DEVICE)
+                return lambda: self._run(lambda: self._switch_device(name, switch_state), replies.DEVICE, needs=(name,))
         change = next((change for change in LIGHT_CHANGES
                        if any(re.search(rf"\b{word}\b", command_str) for word in change.say)), None)
         if re.search(r"\boff\b", command_str) and not any(word in command_str for word in LIGHT_EFFECTS):
@@ -70,9 +71,9 @@ class MqttService:
         if percent is not None and not re.search(r"\b(volume|music)\b", command_str):
             color = [step for step in change.send if not step[0].startswith("Dimmer")] if change else []
             return lambda: self._run(lambda: self._send_to_bulbs(color + [("Dimmer", percent)]),
-                                     replies.BRIGHTNESS, percent=percent)
+                                     replies.BRIGHTNESS, needs=BULBS, percent=percent)
         if change:
-            return lambda: self._run(lambda: self._send_to_bulbs(change.send), change.answer)
+            return lambda: self._run(lambda: self._send_to_bulbs(change.send), change.answer, needs=BULBS)
         for scene in SCENES:
             if any(_is_said(trigger, command_str, switch_state) for trigger in scene.say):
                 return lambda: self._run_scene(scene)
@@ -81,18 +82,34 @@ class MqttService:
     def _run_scene(self, scene):
         if scene.stops_music:  # At the same time, as finding the player can take a while
             threading.Thread(target=spotify_service.pause_silently, daemon=True).start()
-        self._run(lambda: self._set_scene(scene), scene.answer)
+        # What is offline is usually off anyway, so then it only matters if nothing at all can be reached
+        everything_offline = all(self.devices[name].is_offline for name in scene.off)
+        self._run(lambda: self._set_scene(scene), scene.answer,
+                  needs=scene.on or (scene.off if everything_offline else ()))
         if scene.music:
             self._play_music(scene)
 
-    @staticmethod
-    def _run(action, answer, **values):
+    def _run(self, action, answer, needs, **values):
+        """Says the answer, or which of the needed devices are offline. The others are switched anyway."""
         try:
             action()
         except MqttError as error:
             report_mqtt_error(error)
+            return
+        offline = [name for name in needs if self.devices[name].is_offline]
+        if offline:
+            self._say_offline(offline)
         else:
             jarvis.say(answer, **values)
+
+    @staticmethod
+    def _say_offline(names):
+        Warn(f"Mqtt: Offline: {', '.join(names)}")
+        if set(BULBS) <= set(names) <= set(LIGHTS):
+            jarvis.say(replies.LIGHTS_OFFLINE)
+            return
+        *others, last = [name if DEVICES[name].is_bulb else f"the {DEVICES[name].spoken_name or name}" for name in names]
+        jarvis.say(replies.DEVICE_OFFLINE, name=f"{', '.join(others)} and {last}" if others else last)
 
     @staticmethod
     def _play_music(scene):

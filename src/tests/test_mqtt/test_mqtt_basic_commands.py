@@ -83,6 +83,13 @@ def test_command_switches_the_right_devices(switched, spoken, played, paused, co
     assert spoken.is_one_of(answer)
 
 
+def test_home_protocol(switched, spoken, played):
+    process_command("jarvis home protocol")
+    assert switched == MORNING
+    assert played == ["https://open.spotify.com/playlist/37i9dQZF1EP6YuccBxUcC1"]
+    assert spoken.is_one_of(replies.HOME_PROTOCOL)
+
+
 @pytest.fixture
 def sent(monkeypatch):
     """Everything sent to the first bulb. Nothing may be sent to other devices than the bulbs."""
@@ -122,9 +129,9 @@ def sent(monkeypatch):
         ("dim the lights to forty percent", [("Dimmer", "40")]),
         ("disco mode", [("Color1", "#FF0000"), ("Speed", "1"), ("Scheme", "4,0")]),
         ("time to party", [("Color1", "#FF0000"), ("Speed", "1"), ("Scheme", "4,0")]),
-        ("stop the disco", [("Scheme", "0"), ("CT", "327")]),
-        ("turn off the disco", [("Scheme", "0"), ("CT", "327")]),
-        ("disco off", [("Scheme", "0"), ("CT", "327")]),
+        ("stop the disco", [("Scheme", "0"), ("CT", "380")]),
+        ("turn off the disco", [("Scheme", "0"), ("CT", "380")]),
+        ("disco off", [("Scheme", "0"), ("CT", "380")]),
     ]
 )
 def test_brightness_and_warmth(sent, spoken, command, expected):
@@ -181,7 +188,7 @@ def test_normal_light_after_a_dark_one(switched, monkeypatch):
     values = {}
     monkeypatch.setattr(MqttDevice, "send_command", lambda device, command, payload: values.update({command: payload}))
     process_command("turn on the lights")
-    assert values["Dimmer"] == "100" and values["CT"] == "327" and values["Scheme"] == "0"
+    assert values["Dimmer"] == "100" and values["CT"] == "380" and values["Scheme"] == "0"
 
 
 @pytest.mark.parametrize(
@@ -223,3 +230,58 @@ def test_list_has_no_mistakes():
     assert all(change.answer and change.send for change in LIGHT_CHANGES)
     assert set(BULBS) <= set(LIGHTS)
     assert len({device.topic for device in DEVICES.values()}) == len(DEVICES)
+
+
+@pytest.fixture
+def offline(monkeypatch):
+    def set_offline(*names):
+        for name in names:
+            monkeypatch.setattr(mqtt_module.mqtt_service.devices[name], "is_offline", True)
+    return set_offline
+
+
+@pytest.mark.parametrize("command", ["turn on the lights", "good morning", "red light", "lights to thirty percent", "disco"])
+def test_says_that_all_bulbs_are_offline(switched, spoken, offline, command):
+    offline(*BULBS)
+    process_command(command)
+    assert len(spoken) == 1 and spoken.is_one_of(replies.LIGHTS_OFFLINE)
+
+
+@pytest.mark.parametrize(
+    "command, names, spoken_names",
+    [
+        ("kitchen on", ["kitchen"], "the kitchen socket"),
+        ("turn off the kitchen", ["kitchen"], "the kitchen socket"),
+        ("turn on the tv", ["tv"], "the TV socket"),
+        ("turn off the power", ["tv"], "the TV socket"),
+        ("make it cozy", ["lamp"], "the lamp"),
+        ("make it cozy", ["fairy lights", "lamp"], "the fairy lights and the lamp"),
+        ("turn on the lights", ["bulb 2"], "bulb 2"),
+    ]
+)
+def test_says_which_device_is_offline(switched, spoken, offline, command, names, spoken_names):
+    offline(*names)
+    process_command(command)
+    assert len(spoken) == 1
+    assert spoken[0] in [reply.format(name=spoken_names) for reply in replies.DEVICE_OFFLINE]
+
+
+def test_other_devices_are_switched_when_one_is_offline(switched, spoken, offline, played):
+    offline("lamp")
+    process_command("make it cozy")
+    assert switched == COZY
+    assert len(played) == 1
+
+
+@pytest.mark.parametrize("command, answer", [("good night", replies.GOOD_NIGHT), ("lights off", replies.LIGHTS_OFF),
+                                             ("make it cozy", replies.COZY), ("goodbye", replies.GOODBYE)])
+def test_bulbs_without_power_do_not_matter_when_turning_off(switched, spoken, offline, command, answer):
+    offline(*BULBS)
+    process_command(command)
+    assert spoken.is_one_of(answer)
+
+
+def test_nothing_to_turn_off_can_be_reached(switched, spoken, offline):
+    offline(*LIGHTS)
+    process_command("turn off the lights")
+    assert spoken.is_one_of(replies.LIGHTS_OFFLINE)

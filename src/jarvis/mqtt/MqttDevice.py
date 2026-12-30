@@ -13,6 +13,7 @@ class MqttDevice:
 
     def __init__(self, client_id):
         self.topic = client_id
+        self.is_offline = False  # Until the broker says otherwise
         self._connect_failure_reported = False
         self.client = Client(client_id=client_id)
         self.client.username_pw_set(MQTT_USER, MQTT_PASSWORD)
@@ -34,6 +35,8 @@ class MqttDevice:
         if rc == 0:
             self._connect_failure_reported = False
             print(f"Connected {self.topic} to MQTT Broker!")
+            self.is_offline = False
+            client.subscribe(self._status_topic)  # The broker sends the last status at once
         else:
             Warn(f"Failed to connect, return code {rc}")
 
@@ -46,9 +49,15 @@ class MqttDevice:
         if rc != 0:
             Warn(f"Mqtt: Lost connection of {self.topic}, reconnecting in the background.")
 
-    # Optional: receive messages from the plug
+    @property
+    def _status_topic(self):
+        """Tasmota says "Online" here. If the device disappears, the broker says "Offline" after up to 45 seconds."""
+        return f"tele/{self.topic}/LWT"
+
     def _on_mqtt_message(self, client, userdata, msg):
-        pass
+        if msg.topic == self._status_topic:
+            self.is_offline = msg.payload == b"Offline"
+            print(f"Mqtt: {self.topic} is {'offline' if self.is_offline else 'online'}")
 
     def send_command(self, command, payload):
         """Send a command to the device. Raises MqttError if it cannot be delivered to the broker."""

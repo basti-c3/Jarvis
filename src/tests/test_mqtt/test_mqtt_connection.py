@@ -89,3 +89,18 @@ def test_reconnects_after_connection_loss(broker, bulb):
     assert wait_until(bulb.client.is_connected)
     bulb.set_light(100, 327)
     assert wait_until(lambda: b"cmnd/test_bulb/Dimmer100" in broker.received)
+
+
+def status_message(status):
+    topic = b"tele/test_bulb/LWT"
+    return bytes([0x31, 2 + len(topic) + len(status), 0, len(topic)]) + topic + status
+
+
+def test_notices_when_the_device_goes_offline_and_comes_back(broker, bulb):
+    broker.start()
+    assert wait_until(lambda: b"tele/test_bulb/LWT" in broker.received)  # Asks for the status
+    assert not bulb.is_offline
+    broker.connection.sendall(status_message(b"Offline"))
+    assert wait_until(lambda: bulb.is_offline)
+    broker.connection.sendall(status_message(b"Online"))
+    assert wait_until(lambda: not bulb.is_offline)

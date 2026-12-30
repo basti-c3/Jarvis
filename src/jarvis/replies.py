@@ -186,6 +186,13 @@ GOODBYE = (  # You leave. Jarvis himself keeps running
     "Goodbye, Sir. No parties while you are gone. I promise.",
     "Goodbye, Sir. I will tell the plants you love them.",
 )
+HOME_PROTOCOL = (  # You come home
+    "Welcome home, Sir.",
+    "Home protocol activated, Sir.",
+    "Welcome back, Sir. The plants missed you.",
+    "Welcome home, Sir. Nothing burned down.",
+    "Welcome back, Sir. It was far too quiet.",
+)
 COZY = (
     "Make yourself comfortable, Sir.",
     "Lean back and enjoy, Sir.",
@@ -344,6 +351,20 @@ DEVICE_FAILED = (  # Lights and plugs
     "No answer from the device, Sir.",
     "I called, but nobody picked up, Sir.",
     "It is playing dead, Sir.",
+)
+LIGHTS_OFFLINE = (  # All bulbs, usually because of the wall switch
+    "The lights are not reachable, Sir. Is the wall switch off?",
+    "I cannot reach the lights, Sir. Please check the wall switch.",
+    "The bulbs seem to have no power, Sir. Not my fault this time.",
+    "No answer from the bulbs, Sir. I suspect the wall switch.",
+    "I would love to, Sir, but the bulbs are offline.",
+)
+DEVICE_OFFLINE = (  # {name} is for example "the kitchen socket" or "the fairy lights and the lamp"
+    "I cannot reach {name}, Sir. Is everything plugged in?",
+    "No answer from {name}, Sir. Please check the power.",
+    "I called {name}, but nobody picked up, Sir.",
+    "I have lost contact with {name}, Sir.",
+    "Sorry, Sir. There is no sign of life from {name}.",
 )
 SPOTIFY_FAILED = (
     "Sorry, Sir. Spotify refused that.",

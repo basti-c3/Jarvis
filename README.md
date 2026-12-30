@@ -31,6 +31,7 @@ Start with "Jarvis". Go on without a pause, or wait for his reply first.
 | "good morning" | The bulbs go on, the fairy lights and the lamp off |
 | "make it cozy" | Only the fairy lights and the lamp are on, with quiet piano music |
 | "make it chill" | The bulbs give a dark, warm light |
+| "home protocol" | The bulbs go on and your personal daylist from Spotify plays |
 | "good night" | Everything except the kitchen goes off and the music pauses |
 | "goodbye" | Everything goes off, also the kitchen, and the music pauses |
 

@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from jarvis import replies
 from jarvis.spotify.SpotifyCommandTypes import SpotifyCommandType
 
+STANDARD_WARMTH = 380  # Of the bulbs, from 153 (cold white) to 500 (warm white)
+
 
 @dataclass(frozen=True)
 class Device:
@@ -20,6 +22,7 @@ class Device:
     say: tuple = ()  # Words to switch it by voice
     is_light: bool = False  # Whether "turn off the lights" turns it off
     is_bulb: bool = False  # Bulbs have a color, plugs only on and off
+    spoken_name: str = None  # What Jarvis calls it, if not by its name in DEVICES
 
 
 @dataclass(frozen=True)
@@ -29,7 +32,7 @@ class Scene:
     on: tuple = ()  # Names of the devices
     off: tuple = ()
     brightness: int = 100  # Of the bulbs it turns on, in percent
-    warmth: int = 327  # From 153 (cold white) to 500 (warm white)
+    warmth: int = STANDARD_WARMTH
     music: str = None  # Link of a Spotify playlist, album or artist (Share > Copy link), played in random order
     music_volume: int = None  # In percent. Without it the volume stays as it is
     stops_music: bool = False
@@ -45,8 +48,8 @@ class LightChange:
 DEVICES = {
     "fairy lights": Device("plug_lichterkette_1", is_light=True),
     "lamp": Device("plug_lampe_2", is_light=True),
-    "tv": Device("plug_fernseher_3"),  # TV and workstation, see POWER
-    "kitchen": Device("plug_kueche_4", say=("kitchen",)),
+    "tv": Device("plug_fernseher_3", spoken_name="TV socket"),  # TV and workstation, see POWER
+    "kitchen": Device("plug_kueche_4", say=("kitchen",), spoken_name="kitchen socket"),
     "bulb 1": Device("bulb_1", is_light=True, is_bulb=True),
     "bulb 2": Device("bulb_2", is_light=True, is_bulb=True),
     "bulb 3": Device("bulb_3", is_light=True, is_bulb=True),
@@ -61,7 +64,7 @@ LIGHT_EFFECTS = ("disco", "party")  # "Stop the disco" is about the lights, not 
 STOP_EFFECT = ("Scheme", 0)  # Otherwise the disco goes on with the new light
 LIGHT_CHANGES = [
     LightChange(say=("(stop|off|end).* (disco|party)", "(disco|party).* (stop|off)", "discourse"),
-                send=(STOP_EFFECT, ("CT", 327)), answer=replies.DISCO_OFF),
+                send=(STOP_EFFECT, ("CT", STANDARD_WARMTH)), answer=replies.DISCO_OFF),
     LightChange(say=LIGHT_EFFECTS,  # Needs a color first, as it does not change the white light. Each bulb starts differently
                 send=(("Color1", "#FF0000"), ("Speed", 1), ("Scheme", "4,{start}")), answer=replies.DISCO),
     LightChange(say=("brighter",), send=(("DimmerStep", 25), ("Dimmer", "+")), answer=replies.BRIGHTER),
@@ -93,6 +96,10 @@ LIGHT_CHANGES += [LightChange(say=(name, *words), send=(("Color2", code),),
 POWER = ("power", "workstation", "work station", "tv", "television")
 
 SCENES = [
+    Scene(say=("home protocol",),
+          on=BULBS, off=("fairy lights", "lamp"),
+          music="https://open.spotify.com/playlist/37i9dQZF1EP6YuccBxUcC1",  # daylist, the same link for every account
+          answer=replies.HOME_PROTOCOL),
     Scene(say=("chill", "relax"),
           on=BULBS, brightness=20, warmth=450,
           answer=replies.CHILL),
