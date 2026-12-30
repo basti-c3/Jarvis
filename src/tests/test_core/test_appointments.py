@@ -90,9 +90,9 @@ def answer(monkeypatch):
     return _answer
 
 
-def test_says_the_appointments_in_german(answer, spoken):
+def test_says_the_appointments(answer, spoken):
     answer(calendar(*(["DTSTART;VALUE=DATE:" + date.today().strftime("%Y%m%d"), f"SUMMARY:{title}"] for title in ("Müll", "Zahnarzt"))))
-    Appointments().say(slower=1.2)
+    Appointments().say()
     assert spoken[0] in [text.format(title="Müll.") for text in replies.FIRST_APPOINTMENT]
     assert spoken[1] in [text.format(title="Zahnarzt.") for text in replies.NEXT_APPOINTMENT] and len(spoken) == 2
     assert set(spoken.speeds) == {1.2}
@@ -113,6 +113,6 @@ def test_the_secret_address_is_not_in_the_log(answer, spoken, capsys, problem):
     assert "Could not get" in output.out + output.err and "secret" not in output.out + output.err
 
 
-def test_everything_german_is_marked():
-    for variant in replies.FIRST_APPOINTMENT + replies.NEXT_APPOINTMENT + replies.NO_APPOINTMENTS + replies.NO_CALENDAR:
-        assert variant.startswith("[de]") and variant.endswith(("[/de]", "[/de], Sir."))
+def test_only_the_titles_are_german():
+    for variant in replies.FIRST_APPOINTMENT + replies.NEXT_APPOINTMENT:
+        assert variant.endswith(": [de]{title}[/de]")

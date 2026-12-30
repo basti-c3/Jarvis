@@ -139,10 +139,9 @@ def test_appointments_come_last_even_without_weather(answers, spoken, monkeypatc
     answers += [requests.ConnectionError("offline")] * 2
     monkeypatch.setenv("CALENDAR_URL", "https://example.com/private/basic.ics")
     monkeypatch.setattr(morning_report, "Appointments",
-                        lambda: SimpleNamespace(say=lambda slower: morning_report.jarvis.say("Zahnarzt.", slower=slower)))
+                        lambda: SimpleNamespace(say=lambda: morning_report.jarvis.say("Zahnarzt.")))
     MorningReport().say()
     assert len(spoken) == 3 and spoken[1] in replies.NO_WEATHER and spoken[2] == "Zahnarzt."
-    assert spoken.speeds[-1] == 1.2
 
 
 @pytest.mark.parametrize("problem", [[requests.ConnectionError("offline")] * 2, [{"error": True}]])

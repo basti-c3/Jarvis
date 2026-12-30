@@ -37,7 +37,8 @@ class Scene:
     music_volume: int = None  # In percent. Without it the volume stays as it is
     stops_music: bool = False
     only_if_dark: bool = False  # Switches nothing while it is light outside
-    report: str = None  # "weather" (with the time, see core/morning_report.py) or "news" (core/news_report.py)
+    report: str = None  # "weather" (with the time, see core/morning_report.py), "news" (core/news_report.py)
+    # or "calendar" (core/appointments.py)
 
 
 @dataclass(frozen=True)
@@ -84,7 +85,7 @@ LIGHT_CHANGES = [
 
 # The color code and other words for it, also what the speech recognition understands instead
 COLORS = {
-    "red": ("#FF0000", "read"),
+    "red": ("#FF0000", "read(?! (me|my|out|the (news|calendar|report)))"),
     "green": ("#00FF00", "greenlight"),
     "blue": ("#0000FF",),
     "yellow": ("#FFB000",),
@@ -107,6 +108,9 @@ SCENES = [
     Scene(say=("news",),
           report="news",
           answer=replies.NEWS),
+    Scene(say=("calendar", "calender", "appointment", "my schedule", "my agenda"),
+          report="calendar",
+          answer=replies.CALENDAR),
     Scene(say=("report",),  # The same as in the morning, but without the lights
           report="weather",
           answer=None),

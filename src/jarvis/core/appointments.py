@@ -1,5 +1,6 @@
 """
-The appointments of today, as a part of the morning report. They are read in German, without their times.
+The appointments of today, for the command "calendar" and the morning report. Their titles are read in German, without
+the times.
 CALENDAR_URL in the .env file is the secret iCal address of a Google calendar, which can only be read with it.
 """
 import os
@@ -14,6 +15,7 @@ from jarvis.core.report import Report
 from jarvis.Jarvis import jarvis
 from shared.utils import Warn
 
+SLOWER = 1.2  # How much longer the sounds are than in short answers
 REQUEST_TIMEOUT = (3, 10)  # Seconds to connect / to answer. A calendar of many years is big
 WEEKDAYS = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 # For the voice
@@ -190,15 +192,15 @@ def get_appointments():
 class Appointments(Report):
     look_up = staticmethod(get_appointments)
 
-    def say(self, slower=1):
+    def say(self):
         try:
             titles = self._result.result()
         except Exception as error:  # Without its text, which can contain the secret address
             Warn(f"Could not get the appointments: {type(error).__name__}")
-            jarvis.say(replies.NO_CALENDAR, slower=slower)
+            jarvis.say(replies.NO_CALENDAR, slower=SLOWER)
             return
         titles = list(filter(None, map(for_the_voice, titles)))
         if not titles:
-            jarvis.say(replies.NO_APPOINTMENTS, slower=slower)
+            jarvis.say(replies.NO_APPOINTMENTS, slower=SLOWER)
         for number, title in enumerate(titles):
-            jarvis.say(replies.NEXT_APPOINTMENT if number else replies.FIRST_APPOINTMENT, slower=slower, title=title)
+            jarvis.say(replies.NEXT_APPOINTMENT if number else replies.FIRST_APPOINTMENT, slower=SLOWER, title=title)

@@ -175,7 +175,7 @@ class MorningReport(Report):
         jarvis.say(replies.TIME, slower=SLOWER, time=say_time(datetime.now()))
         self._say_weather()
         if self._appointments:
-            self._appointments.say(slower=SLOWER)
+            self._appointments.say()
 
     def _say_weather(self):
         try:

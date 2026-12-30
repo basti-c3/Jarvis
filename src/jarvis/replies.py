@@ -318,34 +318,40 @@ NO_WEATHER = (
     "The weather is a secret today, Sir. I got no answer.",
     "I have no forecast, Sir. Expect some weather.",
 )
-# The appointments are read in German, so what is said about them is German too
-FIRST_APPOINTMENT = (  # The voice says short titles much better within a sentence
-    "[de]Heute steht an: {title}[/de]",
-    "[de]Im Kalender steht heute: {title}[/de]",
-    "[de]Ihr Kalender sagt: {title}[/de]",
-    "[de]Für heute ist eingetragen: {title}[/de]",
-    "[de]Denken Sie heute an: {title}[/de]",
+CALENDAR = (
+    "One moment, Sir.",
+    "Let me look, Sir.",
+    "Of course, Sir.",
+    "I am opening your calendar, Sir.",
+    "Let us see, Sir.",
+)
+FIRST_APPOINTMENT = (  # The titles are German. The voice says short ones much better within a sentence
+    "In your calendar today: [de]{title}[/de]",
+    "Today you have: [de]{title}[/de]",
+    "Your calendar says: [de]{title}[/de]",
+    "On your list for today: [de]{title}[/de]",
+    "Do not forget today: [de]{title}[/de]",
 )
 NEXT_APPOINTMENT = (
-    "[de]Außerdem: {title}[/de]",
-    "[de]Dann noch: {title}[/de]",
-    "[de]Und auch: {title}[/de]",
-    "[de]Dazu kommt: {title}[/de]",
-    "[de]Weiter geht es mit: {title}[/de]",
+    "And also: [de]{title}[/de]",
+    "Then there is: [de]{title}[/de]",
+    "After that: [de]{title}[/de]",
+    "Next: [de]{title}[/de]",
+    "There is also: [de]{title}[/de]",
 )
-NO_APPOINTMENTS = (  # "Sir" is English
-    "[de]Heute steht nichts im Kalender[/de], Sir.",
-    "[de]Keine Termine heute[/de], Sir.",
-    "[de]Ihr Kalender ist heute leer[/de], Sir.",
-    "[de]Heute haben Sie frei. Zumindest laut Kalender[/de], Sir.",
-    "[de]Für heute ist nichts eingetragen[/de], Sir.",
+NO_APPOINTMENTS = (
+    "There is nothing in your calendar today, Sir.",
+    "No appointments today, Sir.",
+    "Your calendar is empty today, Sir.",
+    "You are free today, Sir. At least that is what your calendar says.",
+    "Nothing is planned for today, Sir.",
 )
 NO_CALENDAR = (
-    "[de]Ich komme gerade nicht an Ihren Kalender[/de], Sir.",
-    "[de]Ihr Kalender antwortet nicht[/de], Sir.",
-    "[de]Die Termine konnte ich leider nicht abrufen[/de], Sir.",
-    "[de]Den Kalender kann ich gerade nicht lesen[/de], Sir.",
-    "[de]Zu Ihren Terminen kann ich gerade nichts sagen[/de], Sir.",
+    "I cannot reach your calendar, Sir.",
+    "Your calendar does not answer, Sir.",
+    "Sorry, Sir. I could not get your appointments.",
+    "I cannot read your calendar right now, Sir.",
+    "Your calendar is hiding from me, Sir.",
 )
 NEWS = (
     "Here is the news, Sir.",

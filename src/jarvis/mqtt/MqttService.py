@@ -4,6 +4,7 @@ from datetime import datetime
 
 from jarvis import replies
 from jarvis.commands import BULBS, CLAP_LIGHTS, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, LIGHTS, SCENES, Scene
+from jarvis.core.appointments import Appointments
 from jarvis.core.daylight import is_dark
 from jarvis.core.morning_report import MorningReport, get_greeting
 from jarvis.core.music_volume import music_volume
@@ -47,7 +48,7 @@ def get_percent(command_str):
     return number
 
 
-REPORTS = {"weather": MorningReport, "news": NewsReport}
+REPORTS = {"weather": MorningReport, "news": NewsReport, "calendar": Appointments}
 
 
 class MqttService:

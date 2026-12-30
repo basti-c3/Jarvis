@@ -117,12 +117,21 @@ def test_report_without_lights(switched, spoken, reports, command):
     assert reports == ["weather"]
 
 
-@pytest.mark.parametrize("command", ["news report", "give me the news"])
+@pytest.mark.parametrize("command", ["news report", "give me the news", "read me the news", "read the news"])
 def test_news_report(switched, spoken, reports, command):
     process_command(command)
     assert switched == {}
     assert spoken.is_one_of(replies.NEWS)
     assert reports == ["news"]
+
+
+@pytest.mark.parametrize("command", ["calendar", "read me my calendar", "read my calendar", "read the calendar", "what is in my calendar today", "my appointments",
+                                     "calendar report", "what is on my schedule"])
+def test_calendar(switched, spoken, reports, command):
+    process_command(command)
+    assert switched == {}
+    assert spoken.is_one_of(replies.CALENDAR)
+    assert reports == ["calendar"]
 
 
 def test_other_scenes_have_no_report(switched, reports, monkeypatch):
