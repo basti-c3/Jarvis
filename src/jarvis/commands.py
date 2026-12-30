@@ -28,7 +28,7 @@ class Device:
 @dataclass(frozen=True)
 class Scene:
     say: tuple  # Any of these. ("light", "on") means the word "light" together with "on"
-    answer: tuple  # Variants, or only one text
+    answer: tuple  # Variants, or only one text. None for a greeting that fits the time of day
     on: tuple = ()  # Names of the devices
     off: tuple = ()
     brightness: int = 100  # Of the bulbs it turns on, in percent
@@ -102,6 +102,9 @@ SCENES = [
           on=BULBS, off=("fairy lights", "lamp"),
           music="https://open.spotify.com/playlist/37i9dQZF1EP6YuccBxUcC1",  # daylist, the same link for every account
           answer=replies.HOME_PROTOCOL),
+    Scene(say=("report",),  # The same as in the morning, but without the lights
+          morning_report=True,
+          answer=None),
     Scene(say=("chill", "relax"),
           on=BULBS, brightness=20, warmth=450,
           answer=replies.CHILL),

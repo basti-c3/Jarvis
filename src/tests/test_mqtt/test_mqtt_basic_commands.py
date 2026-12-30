@@ -108,7 +108,15 @@ def test_good_morning_when_it_is_light(switched, spoken, reports, monkeypatch):
     assert len(reports) == 1
 
 
-def test_only_good_morning_has_a_report(switched, reports, monkeypatch):
+@pytest.mark.parametrize("command", ["report", "give me a report", "morning report", "good morning report please"])
+def test_report_without_lights(switched, spoken, reports, command):
+    process_command(command)
+    assert switched == {}  # Although it is dark
+    assert len(spoken) == 1 and "good" in spoken[0].lower()
+    assert len(reports) == 1
+
+
+def test_other_scenes_have_no_report(switched, reports, monkeypatch):
     monkeypatch.setattr(mqtt_module, "is_dark", lambda: False)
     process_command("turn on the lights")
     assert switched == MORNING and reports == []

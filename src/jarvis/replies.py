@@ -169,8 +169,22 @@ GOOD_MORNING = (
     "Good morning, Sir. The bed will miss you.",
     "Good morning, Sir. Shall we take over the world?",
 )
+GOOD_AFTERNOON = (  # With the report, before noon he says "good morning"
+    "Good afternoon, Sir.",
+    "Good afternoon, Sir. Here is your report.",
+    "Good afternoon, Sir. Still awake, I see.",
+    "Good afternoon, Sir. Time for a coffee?",
+    "Good afternoon, Sir. Reporting for duty.",
+)
+GOOD_EVENING = (
+    "Good evening, Sir.",
+    "Good evening, Sir. Here is your report.",
+    "Good evening, Sir. I hope you had a good day.",
+    "Good evening, Sir. Reporting for duty.",
+    "Good evening, Sir. Almost time for the sofa.",
+)
 
-# The morning report. Short, as several of them follow each other
+# The report. Short, as several of them follow each other
 TIME = (
     "It is {time}.",
     "The time is {time}, Sir.",

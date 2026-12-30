@@ -29,6 +29,7 @@ Start with "Jarvis". Go on without a pause, or wait for his reply first.
 | Say | What happens |
 |---|---|
 | "good morning" | Jarvis tells the time, the weather of the day, and warnings or tips if they matter. If it is dark outside, the bulbs go on at 60 percent |
+| "report" | The same report at any time, without the lights |
 | "make it cozy" | Only the fairy lights and the lamp are on, with quiet piano music |
 | "make it chill" | The bulbs give a dark, warm light |
 | "home protocol" | The bulbs go on and your personal daylist from Spotify plays |

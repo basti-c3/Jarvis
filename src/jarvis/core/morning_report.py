@@ -1,5 +1,5 @@
 """
-The report after "good morning": time, temperature, rain, and warnings or tips if they matter.
+The report after "good morning" or "report": time, temperature, rain, and warnings or tips if they matter.
 The sentences are in jarvis/replies.py. The forecast is from https://open-meteo.com, which is free and needs no account.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -152,6 +152,12 @@ def get_weather():
         except requests.RequestException:
             if is_last_try:
                 raise
+
+
+def get_greeting(hour):
+    if 5 <= hour < 12:
+        return replies.GOOD_MORNING
+    return replies.GOOD_AFTERNOON if 12 <= hour < 18 else replies.GOOD_EVENING
 
 
 class MorningReport:

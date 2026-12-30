@@ -6,7 +6,7 @@ import requests
 
 from jarvis import replies
 from jarvis.core import daylight, morning_report
-from jarvis.core.morning_report import MorningReport, create_sentences, read_forecast, say_degrees, say_time, say_when
+from jarvis.core.morning_report import MorningReport, create_sentences, get_greeting, read_forecast, say_degrees, say_time, say_when
 
 
 @pytest.mark.parametrize("time, expected", [
@@ -37,6 +37,13 @@ def test_light_is_turned_on_if_the_home_is_not_known(monkeypatch, value):
                                                     (0, 30, "12 30"), (13, 15, "1 15")])
 def test_time(hour, minute, expected):
     assert say_time(datetime(2026, 1, 1, hour, minute)) == expected
+
+
+@pytest.mark.parametrize("hour, expected", [
+    (5, replies.GOOD_MORNING), (11, replies.GOOD_MORNING), (12, replies.GOOD_AFTERNOON), (17, replies.GOOD_AFTERNOON),
+    (18, replies.GOOD_EVENING), (23, replies.GOOD_EVENING), (2, replies.GOOD_EVENING)])
+def test_greeting(hour, expected):
+    assert get_greeting(hour) == expected
 
 
 @pytest.mark.parametrize("value, expected", [(3.4, "3 degrees"), (1.2, "1 degree"), (-0.4, "0 degrees"),
