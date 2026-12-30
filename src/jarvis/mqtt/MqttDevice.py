@@ -14,6 +14,7 @@ class MqttDevice:
     def __init__(self, client_id):
         self.topic = client_id
         self.is_offline = False  # Until the broker says otherwise
+        self.is_on = None  # Until the device says it. It also does that if something else switches it
         self._connect_failure_reported = False
         self.client = Client(client_id=client_id)
         self.client.username_pw_set(MQTT_USER, MQTT_PASSWORD)
@@ -36,6 +37,7 @@ class MqttDevice:
             self._connect_failure_reported = False
             print(f"Connected {self.topic} to MQTT Broker!")
             self.is_offline = False
+            client.subscribe(self._power_topic)
             client.subscribe(self._status_topic)  # The broker sends the last status at once
         else:
             Warn(f"Failed to connect, return code {rc}")
@@ -54,10 +56,18 @@ class MqttDevice:
         """Tasmota says "Online" here. If the device disappears, the broker says "Offline" after up to 45 seconds."""
         return f"tele/{self.topic}/LWT"
 
+    @property
+    def _power_topic(self):
+        return f"stat/{self.topic}/POWER"
+
     def _on_mqtt_message(self, client, userdata, msg):
-        if msg.topic == self._status_topic:
+        if msg.topic == self._power_topic:
+            self.is_on = msg.payload == b"ON"
+        elif msg.topic == self._status_topic:
             self.is_offline = msg.payload == b"Offline"
             print(f"Mqtt: {self.topic} is {'offline' if self.is_offline else 'online'}")
+            if not self.is_offline:
+                client.publish(f"cmnd/{self.topic}/POWER", "")  # Without a value it only asks for the state
 
     def send_command(self, command, payload):
         """Send a command to the device. Raises MqttError if it cannot be delivered to the broker."""

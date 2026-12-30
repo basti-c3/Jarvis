@@ -123,6 +123,25 @@ def test_listens_again_only_once(run, monkeypatch):
     assert events[:5] == ["down", "command", "forget", "command", "up"]  # Quiet music until the end
 
 
+def test_two_claps_switch_the_lights(run, monkeypatch):
+    calls = []
+
+    class FakeDetector:
+        count = 0
+
+        def process(self, chunk):
+            self.count += 1
+            return self.count == 5
+
+        def reset(self):
+            calls.append("reset")
+
+    monkeypatch.setattr(process_audio, "ClapDetector", FakeDetector)
+    monkeypatch.setattr(process_audio.mqtt_service, "toggle_lights", lambda: calls.append("lights"))
+    assert run(lambda: None)[0] == 1
+    assert calls == ["reset", "lights"]  # Not during the command before
+
+
 def test_forgets_its_own_voice(monkeypatch):
     audio = queue.Queue()
     monkeypatch.setattr(assistant, "_audio_queue", audio)

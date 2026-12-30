@@ -14,6 +14,8 @@ of a butler.
 Start with "Jarvis". Go on without a pause, or wait for his reply first. If he does not understand a command, he
 asks once and listens again, so just repeat it without "Jarvis".
 
+**Clap twice** to switch the bulbs on or off, without saying anything. Keep it quiet for a moment before and after.
+
 | Topic | Examples |
 |---|---|
 | Lights | "turn on the lights", "turn off the lights", "kitchen on" |

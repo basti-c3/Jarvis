@@ -272,6 +272,20 @@ def test_does_not_listen_again_after_other_commands(switched, command):
     assert not process_command(command)
 
 
+@pytest.mark.parametrize("states, offline, expected", [
+    ((False, False, False), (), "ON"), ((None, None, None), (), "ON"),
+    ((True, True, True), (), "OFF"), ((False, True, False), (), "OFF"),  # Never on and off at the same time
+    ((True, False, False), (0,), "ON")])  # Has no power, so it is dark
+def test_clapping_switches_the_bulbs(switched, spoken, monkeypatch, states, offline, expected):
+    for number, (name, is_on) in enumerate(zip(BULBS, states)):
+        device = mqtt_module.mqtt_service.devices[name]
+        monkeypatch.setattr(device, "is_on", is_on)
+        monkeypatch.setattr(device, "is_offline", number in offline)
+    mqtt_module.mqtt_service.toggle_lights()
+    assert switched == {DEVICES[name].topic: expected for name in BULBS}
+    assert len(spoken) == len(offline)  # Only says something if a bulb cannot be reached
+
+
 def test_empty_command_is_ignored(switched, spoken):
     process_command("")
     assert spoken == [] and switched == {}

@@ -61,6 +61,8 @@ LIGHTS = tuple(name for name, device in DEVICES.items() if device.is_light)
 BULBS = tuple(name for name, device in DEVICES.items() if device.is_bulb)
 OFF_AT_NIGHT = tuple(name for name in DEVICES if name != "kitchen")
 
+CLAP_LIGHTS = BULBS  # Clapping twice switches these on, or off if any of them is on
+
 # "Lights to thirty percent" works as well. Bulbs that are off are turned on by all of these
 LIGHT_EFFECTS = ("disco", "party")  # "Stop the disco" is about the lights, not about the music
 STOP_EFFECT = ("Scheme", 0)  # Otherwise the disco goes on with the new light

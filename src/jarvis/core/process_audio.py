@@ -9,11 +9,13 @@ import shared.stt_config as config
 from jarvis import replies
 from jarvis.utils import send_tts_service, stop_stt_service
 from jarvis.exceptions import QuitJarvis, SpotifyConnectionError
+from jarvis.core.ClapDetector import ClapDetector
 from jarvis.core.CommandRecorder import CommandRecorder
 from jarvis.core.music_volume import music_volume
 from jarvis.core.process_command import process_command
 from jarvis.core.silence import SilenceDetector
 from jarvis.Jarvis import jarvis
+from jarvis.mqtt.MqttService import mqtt_service
 from shared.stop_event import stop_event, quit_requested
 from shared.utils import Warn
 
@@ -35,6 +37,7 @@ def _process_audio_queue(test_command=None):
     recorder = CommandRecorder(test_command=test_command) if test_command else None
     detected_silence_time = 0
     silence = SilenceDetector()
+    claps = ClapDetector()
     pre_roll_buffer = deque(maxlen=config.PRE_ROLL_SAMPLES)
 
     while not stop_event.is_set():
@@ -66,6 +69,9 @@ def _process_audio_queue(test_command=None):
                 # The command can already have started before the wake word was detected
                 recorder = CommandRecorder(np.fromiter(pre_roll_buffer, dtype=np.int16))
                 is_finished = False
+            elif claps.process(audio_chunk):
+                print("Heard two claps!")
+                mqtt_service.toggle_lights()
             else:
                 is_finished = detected_silence_time >= config.RESET_AUDIO_BUFFER_AFTER
         except QuitJarvis:
@@ -87,6 +93,7 @@ def _process_audio_queue(test_command=None):
             if recorder:
                 recorder.close()
                 recorder = None
+                claps.reset()
                 music_volume.turn_up()
             detected_silence_time = 0
             pre_roll_buffer.clear()

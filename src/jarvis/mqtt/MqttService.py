@@ -3,7 +3,7 @@ import threading
 from datetime import datetime
 
 from jarvis import replies
-from jarvis.commands import BULBS, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, LIGHTS, SCENES
+from jarvis.commands import BULBS, CLAP_LIGHTS, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, LIGHTS, SCENES, Scene
 from jarvis.core.daylight import is_dark
 from jarvis.core.morning_report import MorningReport, get_greeting
 from jarvis.core.music_volume import music_volume
@@ -86,6 +86,15 @@ class MqttService:
                 return lambda: self._run_scene(scene)
         return None
 
+    def toggle_lights(self):
+        """For clapping. Without an answer, as you see what happens."""
+        lights = [self.devices[name] for name in CLAP_LIGHTS]
+        if any(light.is_on and not light.is_offline for light in lights):
+            scene = Scene(say=(), answer=(), off=CLAP_LIGHTS)
+        else:
+            scene = Scene(say=(), answer=(), on=CLAP_LIGHTS)
+        self._run(lambda: self._set_scene(scene), None, needs=CLAP_LIGHTS if scene.on else ())
+
     def _run_scene(self, scene):
         report = REPORTS[scene.report]() if scene.report else None
         answer = scene.answer or get_greeting(datetime.now().hour)
@@ -113,7 +122,7 @@ class MqttService:
         offline = [name for name in needs if self.devices[name].is_offline]
         if offline:
             self._say_offline(offline)
-        else:
+        elif answer:
             jarvis.say(answer, **values)
 
     @staticmethod
