@@ -484,6 +484,27 @@ ASK_AGAIN = (  # Follows after NOT_UNDERSTOOD, but only the first time. Then he 
     "One more time?",
     "Could you say that again?",
 )
+ARE_YOU_THERE = (  # Two claps turned on the lights, but the phone is not in the wifi
+    "Are you there, Sir? Otherwise I will turn off the lights again.",
+    "Is that you, Sir? If not, the lights go off again.",
+    "Sir, are you at home? Otherwise I will turn the lights off.",
+    "I cannot see your phone, Sir. Are you there? If not, I turn off the lights.",
+    "Who is there? Is it you, Sir? Otherwise the lights go off.",
+)
+YOU_ARE_THERE = (
+    "Good to know, Sir.",
+    "Very good, Sir.",
+    "Welcome, Sir.",
+    "I thought so, Sir.",
+    "Then the lights stay on, Sir.",
+)
+NOBODY_THERE = (
+    "Nobody there. Lights off.",
+    "Then I turn off the lights.",
+    "No answer. I turn the lights off again.",
+    "It was probably a ghost. Lights off.",
+    "Then I will save some power.",
+)
 PLAY_WHAT = (
     "I did not catch the song, Sir.",
     "Play what, exactly, Sir?",

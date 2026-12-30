@@ -12,7 +12,7 @@ def serve():
 
     stream = SpeechStream()
     while True:
-        # b"start", b"add" with audio or b"finish". The answer is always the text understood so far
+        # b"start" (with the expected phrases), b"add" with audio or b"finish". The answer is always the text understood so far
         request, *audio = stt_service_server.recv_multipart()
         if request == STOP_SIGNAL.encode("utf-8"):
             print("Received stop signal, exiting STT loop")

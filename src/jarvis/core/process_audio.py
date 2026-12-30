@@ -12,6 +12,7 @@ from jarvis.exceptions import QuitJarvis, SpotifyConnectionError
 from jarvis.core.ClapDetector import ClapDetector
 from jarvis.core.CommandRecorder import CommandRecorder
 from jarvis.core.music_volume import music_volume
+from jarvis.core.presence import ANSWERS, SECONDS_TO_ANSWER, presence
 from jarvis.core.process_command import process_command
 from jarvis.core.silence import SilenceDetector
 from jarvis.Jarvis import jarvis
@@ -38,6 +39,7 @@ def _process_audio_queue(test_command=None):
     detected_silence_time = 0
     silence = SilenceDetector()
     claps = ClapDetector()
+    is_asked_for_presence = False
     pre_roll_buffer = deque(maxlen=config.PRE_ROLL_SAMPLES)
 
     while not stop_event.is_set():
@@ -57,7 +59,9 @@ def _process_audio_queue(test_command=None):
                 is_finished = recorder.add(audio_chunk.flatten(), detected_silence_time)
                 if is_finished:
                     command = recorder.finish()
-                    if command is not None and process_command(command, recorder.is_repetition):
+                    if is_asked_for_presence:
+                        presence.answer(command)
+                    elif command is not None and process_command(command, recorder.is_repetition):
                         jarvis.forget_audio()  # Otherwise his own question would be the command
                         recorder = CommandRecorder(is_repetition=True)
                         detected_silence_time = 0
@@ -69,9 +73,19 @@ def _process_audio_queue(test_command=None):
                 # The command can already have started before the wake word was detected
                 recorder = CommandRecorder(np.fromiter(pre_roll_buffer, dtype=np.int16))
                 is_finished = False
+            elif presence.has_to_ask():
+                music_volume.turn_down()
+                presence.ask()
+                jarvis.forget_audio()
+                detected_silence_time = 0
+                recorder = CommandRecorder(is_repetition=True, get_end_pause=presence.get_end_pause,
+                                           seconds_to_answer=SECONDS_TO_ANSWER, phrases=ANSWERS)
+                is_asked_for_presence = True
+                is_finished = False
             elif claps.process(audio_chunk):
                 print("Heard two claps!")
-                mqtt_service.toggle_lights()
+                if mqtt_service.toggle_lights():
+                    presence.check()  # It could have been any other noise. A command only comes from a person
             else:
                 is_finished = detected_silence_time >= config.RESET_AUDIO_BUFFER_AFTER
         except QuitJarvis:
@@ -93,6 +107,7 @@ def _process_audio_queue(test_command=None):
             if recorder:
                 recorder.close()
                 recorder = None
+                is_asked_for_presence = False
                 claps.reset()
                 music_volume.turn_up()
             detected_silence_time = 0

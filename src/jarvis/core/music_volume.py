@@ -61,7 +61,7 @@ class MusicVolume:
             self.turn_up()
 
     def turn_down(self):
-        """Has to be followed by turn_up(). Can be repeated, for music that started in the meantime."""
+        """Has to be followed by turn_up(). Can be repeated, as Jarvis also speaks during a command."""
         self._run(self._turn_down)
 
     def turn_up(self):
@@ -102,12 +102,10 @@ class MusicVolume:
         return new_volume
 
     def _turn_down(self):
+        """Also if nothing is playing, so that music that is started by the command is quiet from the beginning."""
         self._reasons += 1
-        if self._normal_volume is not None:
-            return
-        state = json.loads(_soloist("now", "--json"))
-        volume = _find(state, "volume")
-        if _find(state, "status") not in ("playing", "buffering") or not volume:
+        volume = _find(json.loads(_soloist("now", "--json")), "volume")
+        if not volume or self._normal_volume not in (None, volume):  # The same as before if the player has reset it
             return
         self._quiet_volume = round(volume * get_quiet_volume() / 100)
         _soloist("volume", str(self._quiet_volume))

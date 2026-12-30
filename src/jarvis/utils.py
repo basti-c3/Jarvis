@@ -19,7 +19,7 @@ class SttConnection:
         self._client.setsockopt(zmq.RCVTIMEO, STT_TIMEOUT_MS)
 
     def request(self, *parts):
-        """b"start", b"add" with audio or b"finish". Returns the text understood so far."""
+        """b"start" (with the expected phrases as JSON), b"add" with audio or b"finish". Returns the text understood so far."""
         try:
             self._client.send_multipart(parts)
             return self._client.recv_string()

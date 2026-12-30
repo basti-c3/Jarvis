@@ -281,7 +281,7 @@ def test_clapping_switches_the_bulbs(switched, spoken, monkeypatch, states, offl
         device = mqtt_module.mqtt_service.devices[name]
         monkeypatch.setattr(device, "is_on", is_on)
         monkeypatch.setattr(device, "is_offline", number in offline)
-    mqtt_module.mqtt_service.toggle_lights()
+    assert mqtt_module.mqtt_service.toggle_lights() == (expected == "ON")
     assert switched == {DEVICES[name].topic: expected for name in BULBS}
     assert len(spoken) == len(offline)  # Only says something if a bulb cannot be reached
 

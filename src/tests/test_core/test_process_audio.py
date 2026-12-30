@@ -31,7 +31,7 @@ class FakeWakeWord:
 class FakeRecorder:
     """Ends every command after 20 chunks."""
 
-    def __init__(self, audio=None, test_command=None, is_repetition=False):
+    def __init__(self, audio=None, test_command=None, is_repetition=False, **kwargs):
         self.count = 0
         self.is_repetition = is_repetition
 
@@ -123,7 +123,8 @@ def test_listens_again_only_once(run, monkeypatch):
     assert events[:5] == ["down", "command", "forget", "command", "up"]  # Quiet music until the end
 
 
-def test_two_claps_switch_the_lights(run, monkeypatch):
+@pytest.mark.parametrize("are_on", [True, False])
+def test_two_claps_switch_the_lights(run, monkeypatch, are_on):
     calls = []
 
     class FakeDetector:
@@ -137,9 +138,25 @@ def test_two_claps_switch_the_lights(run, monkeypatch):
             calls.append("reset")
 
     monkeypatch.setattr(process_audio, "ClapDetector", FakeDetector)
-    monkeypatch.setattr(process_audio.mqtt_service, "toggle_lights", lambda: calls.append("lights"))
+    monkeypatch.setattr(process_audio.mqtt_service, "toggle_lights", lambda: calls.append("lights") or are_on)
+    monkeypatch.setattr(process_audio.presence, "check", lambda: calls.append("check"))
     assert run(lambda: None)[0] == 1
-    assert calls == ["reset", "lights"]  # Not during the command before
+    assert calls == ["reset", "lights"] + ["check"] * are_on  # Not during the command before
+
+
+def test_asks_for_presence_and_gets_the_answer(run, monkeypatch):
+    events, questions = [], [True]
+    monkeypatch.setattr(process_audio, "music_volume", SimpleNamespace(
+        turn_down=lambda: events.append("down"), turn_up=lambda: events.append("up")))
+    monkeypatch.setattr(assistant, "forget_audio", lambda: events.append("forget"))
+    monkeypatch.setattr(process_audio, "presence", SimpleNamespace(
+        check=lambda: None, get_end_pause=None, has_to_ask=lambda: bool(questions) and questions.pop(),
+        ask=lambda: events.append("ask"), answer=lambda text: events.append(text)))
+    # The first command comes before the question, the next one after it
+    assert run(lambda: events.append("command"), commands=4, detect_at=(0, 5))[0] == 2
+    assert events[:3] == ["down", "command", "up"]
+    assert events[3:8] == ["down", "ask", "forget", "play hello", "up"]  # The answer is not executed as a command
+    assert events[8:11] == ["down", "command", "up"]
 
 
 def test_forgets_its_own_voice(monkeypatch):

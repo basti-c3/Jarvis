@@ -120,6 +120,15 @@ def test_waits_quietly_for_the_repetition(record, spoken):
     assert waited == pytest.approx(UNKNOWN, abs=0.1)
 
 
+@pytest.mark.parametrize("text, pause", [("yes sir", KNOWN), ("", 5 + config.COMMAND_END_PAUSE_LENGTH)])
+def test_other_answers_have_their_own_pauses(record, monkeypatch, text, pause):
+    normal = CommandRecorder
+    monkeypatch.setitem(globals(), "CommandRecorder", lambda **kwargs: normal(
+        **kwargs, get_end_pause=lambda answer: KNOWN if "yes" in answer else None, seconds_to_answer=5))
+    command, waited = record([text], speech_seconds=1 if text else 0, is_repetition=True)
+    assert command == text and waited == pytest.approx(pause, abs=0.1)
+
+
 def test_long_command_ends(record):
     assert record(["jarvis play a"], speech_seconds=60)[1] < 0
 

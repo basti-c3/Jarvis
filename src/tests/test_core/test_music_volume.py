@@ -50,11 +50,21 @@ def test_quiet_volume_can_be_set(player, tmp_path, setting, quiet):
     assert player.changes == [quiet, 40]
 
 
-@pytest.mark.parametrize("status, volume", [("paused", 40), ("idle", 40), ("playing", 0)])
-def test_nothing_to_turn_down(player, status, volume):
-    player.status, player.volume = status, volume
+def test_nothing_to_turn_down(player):
+    player.volume = 0
     use("turn_down", "turn_up")
     assert player.changes == []
+
+
+def test_music_started_by_a_command_is_quiet_from_the_beginning(player):
+    player.status = "paused"
+    use("turn_down", lambda: setattr(player, "status", "playing"), "turn_down", "turn_up", "turn_up")
+    assert player.changes == [16, 40]
+
+
+def test_player_that_resets_its_volume_is_turned_down_again(player):
+    use("turn_down", lambda: setattr(player, "volume", 40), "turn_down", "turn_up", "turn_up")
+    assert player.changes == [16, 16, 40]
 
 
 def test_volume_changed_by_the_user_is_kept(player):

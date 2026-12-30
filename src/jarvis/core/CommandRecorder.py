@@ -1,3 +1,4 @@
+import json
 import threading
 
 import numpy as np
@@ -19,12 +20,18 @@ class CommandRecorder:
     does not always need a long pause.
     """
 
-    def __init__(self, audio=np.array([], dtype=np.int16), test_command=None, is_repetition=False):
+    def __init__(self, audio=np.array([], dtype=np.int16), test_command=None, is_repetition=False,
+                 get_end_pause=get_end_pause, seconds_to_answer=config.INITIAL_PAUSE_TIME, phrases=()):
         """
         :param audio: What was said right before, contains the wake word and maybe the beginning of the command
         :param is_repetition: Jarvis asked to repeat the command, so it comes without the wake word
+        :param get_end_pause: See process_command.py, for answers that are no commands
+        :param seconds_to_answer: Time to think before he stops listening
+        :param phrases: If only these are expected. They are understood better then
         """
         self.is_repetition = is_repetition
+        self._get_end_pause = get_end_pause
+        self._seconds_to_answer = seconds_to_answer
         self._test_command = test_command
         self._connection = None
         self._error = None
@@ -35,7 +42,7 @@ class CommandRecorder:
         self._has_replied = is_repetition  # He has just said something, no "Yes, Sir?"
         if test_command is None:
             self._connection = SttConnection()
-            self._request(b"start")
+            self._request(b"start", *([json.dumps(phrases).encode()] if phrases else []))
             if len(audio):
                 self._add_audio(audio)
                 self._send_audio()
@@ -54,12 +61,12 @@ class CommandRecorder:
             threading.Thread(target=self._reply, daemon=True).start()  # Keep listening meanwhile
 
         if silence_time >= config.KNOWN_COMMAND_END_PAUSE_LENGTH and self._is_new_command():
-            end_pause = get_end_pause(self._command)
+            end_pause = self._get_end_pause(self._command)
             if end_pause is not None and silence_time >= end_pause:
                 print("Command is complete.")
                 return True
         if (silence_time >= config.COMMAND_END_PAUSE_LENGTH
-                and self._seconds_since_wake_word >= config.INITIAL_PAUSE_TIME + config.COMMAND_END_PAUSE_LENGTH):
+                and self._seconds_since_wake_word >= self._seconds_to_answer + config.COMMAND_END_PAUSE_LENGTH):
             print("Detected pause in speech. Ending command capture...")
             return True
         if self._length > config.MAX_COMMAND_LENGTH:

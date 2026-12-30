@@ -87,13 +87,20 @@ class MqttService:
         return None
 
     def toggle_lights(self):
-        """For clapping. Without an answer, as you see what happens."""
+        """For clapping. Without an answer, as you see what happens. Returns whether they are on now."""
         lights = [self.devices[name] for name in CLAP_LIGHTS]
         if any(light.is_on and not light.is_offline for light in lights):
             scene = Scene(say=(), answer=(), off=CLAP_LIGHTS)
         else:
             scene = Scene(say=(), answer=(), on=CLAP_LIGHTS)
         self._run(lambda: self._set_scene(scene), None, needs=CLAP_LIGHTS if scene.on else ())
+        return bool(scene.on)
+
+    def is_any_light_on(self):
+        return any(self.devices[name].is_on and not self.devices[name].is_offline for name in LIGHTS)
+
+    def turn_off_lights(self, answer):
+        self._run(lambda: self._set_scene(Scene(say=(), answer=answer, off=LIGHTS)), answer, needs=())
 
     def _run_scene(self, scene):
         report = REPORTS[scene.report]() if scene.report else None

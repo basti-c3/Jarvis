@@ -5,6 +5,7 @@ import os
 os.environ.update({
     "HOME_LATITUDE": "52.52",  # Berlin
     "HOME_LONGITUDE": "13.41",
+    "PHONE_NAME": "",
     "MQTT_BROKER": "127.0.0.1",
     "MQTT_PORT": "1",  # Nothing listens here
     "MQTT_USER": "test",

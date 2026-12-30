@@ -23,7 +23,7 @@ fi
 
 step "Installing system packages"
 sudo apt-get update
-sudo apt-get install -y python3-venv libportaudio2 espeak-ng curl unzip
+sudo apt-get install -y python3-venv libportaudio2 espeak-ng iputils-arping curl unzip
 
 step "Installing Python packages"
 [ -x .venv/bin/python ] || python3 -m venv .venv

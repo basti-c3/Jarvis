@@ -1,4 +1,7 @@
+import json
 import os
+from functools import lru_cache
+
 from vosk import Model, KaldiRecognizer
 import shared.stt_config as config
 from shared.paths import STT_MODEL_PATH
@@ -19,6 +22,11 @@ class JarvisSTT:
         recognizer = KaldiRecognizer(model, config.AUDIO_RATE)
         self.stt = model
         self.recognizer = recognizer
+
+    @lru_cache(maxsize=10)
+    def get_recognizer_for(self, phrases):
+        """Only understands these phrases, but much better: a single "yes" is otherwise often heard as "his"."""
+        return KaldiRecognizer(self.stt, config.AUDIO_RATE, json.dumps([*phrases, "[unk]"]))
 
 
 jarvisSTT = JarvisSTT()
