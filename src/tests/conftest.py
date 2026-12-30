@@ -3,6 +3,8 @@ import os
 
 # Set before any jarvis module is imported. load_dotenv() does not override existing variables.
 os.environ.update({
+    "HOME_LATITUDE": "52.52",  # Berlin
+    "HOME_LONGITUDE": "13.41",
     "MQTT_BROKER": "127.0.0.1",
     "MQTT_PORT": "1",  # Nothing listens here
     "MQTT_USER": "test",

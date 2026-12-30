@@ -3,6 +3,8 @@ import threading
 
 from jarvis import replies
 from jarvis.commands import BULBS, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, LIGHTS, SCENES
+from jarvis.core.daylight import is_dark
+from jarvis.core.morning_report import MorningReport
 from jarvis.core.music_volume import music_volume
 from jarvis.Jarvis import jarvis
 from jarvis.mqtt.MqttBulb import MqttBulb
@@ -80,12 +82,18 @@ class MqttService:
         return None
 
     def _run_scene(self, scene):
+        report = MorningReport() if scene.morning_report else None
         if scene.stops_music:  # At the same time, as finding the player can take a while
             threading.Thread(target=spotify_service.pause_silently, daemon=True).start()
-        # What is offline is usually off anyway, so then it only matters if nothing at all can be reached
-        everything_offline = all(self.devices[name].is_offline for name in scene.off)
-        self._run(lambda: self._set_scene(scene), scene.answer,
-                  needs=scene.on or (scene.off if everything_offline else ()))
+        if scene.only_if_dark and not is_dark():
+            jarvis.say(scene.answer)
+        else:
+            # What is offline is usually off anyway, so then it only matters if nothing at all can be reached
+            everything_offline = all(self.devices[name].is_offline for name in scene.off)
+            self._run(lambda: self._set_scene(scene), scene.answer,
+                      needs=scene.on or (scene.off if everything_offline else ()))
+        if report:
+            report.say()
         if scene.music:
             self._play_music(scene)
 

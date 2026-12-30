@@ -169,6 +169,141 @@ GOOD_MORNING = (
     "Good morning, Sir. The bed will miss you.",
     "Good morning, Sir. Shall we take over the world?",
 )
+
+# The morning report. Short, as several of them follow each other
+TIME = (
+    "It is {time}.",
+    "The time is {time}, Sir.",
+    "The clock says {time}.",
+    "It is now {time}, Sir.",
+    "By my watch, it is {time}.",
+)
+TEMPERATURE = (  # {now} is for example "3 degrees"
+    "It is {now} outside, with up to {highest} today.",
+    "We have {now} now, and up to {highest} today.",
+    "Outside it is {now}, going up to {highest}.",
+    "Right now it is {now}. The maximum today is {highest}.",
+    "It is {now} outside. Later it will be up to {highest}.",
+)
+TEMPERATURE_HIGHEST = (
+    "It is {now} outside, and it will not get warmer today.",
+    "We have {now}, and that is the maximum for today.",
+    "Outside it is {now}. It does not get any warmer.",
+    "It is {now} outside, the warmest it will be today.",
+    "Right now it is {now}. Enjoy it, that is the maximum.",
+)
+FEELS_LIKE = (
+    "It feels like {feels}.",
+    "But it feels more like {feels}.",
+    "On your skin, it is more like {feels}.",
+    "It will feel like {feels}, though.",
+    "I am told it feels like {feels}.",
+)
+RAINING = (  # {what} is "rain" or "snow", {when} for example "mostly between 2 and 5"
+    "There is {what} right now. The chance is up to {chance} percent, {when}.",
+    "You can see some {what} outside. Expect up to {chance} percent, {when}.",
+    "We have {what} at the moment, with a chance of up to {chance} percent, {when}.",
+    "Yes, that is {what} outside. The chance is up to {chance} percent, {when}.",
+    "Look outside, Sir. {what}! Up to {chance} percent, {when}.",
+)
+RAIN_LATER = (
+    "It is dry now, but there is a {chance} percent chance of {what}, {when}.",
+    "No {what} yet. The chance is up to {chance} percent, {when}.",
+    "Dry at the moment, with a {chance} percent chance of {what}, {when}.",
+    "It is still dry. Expect {what} with {chance} percent, {when}.",
+    "Right now it is dry. The chance of {what} is {chance} percent, {when}.",
+)
+STAYS_DRY = (
+    "It is dry, and the chance of {what} is only {chance} percent.",
+    "No {what} now, and at most a {chance} percent chance today.",
+    "It is dry and should stay so. The chance of {what} is {chance} percent.",
+    "Dry outside, with a {chance} percent chance of {what} at most.",
+    "It is dry. With {chance} percent, {what} is unlikely.",
+)
+WARN_THUNDERSTORM = (
+    "Careful, there could be a thunderstorm.",
+    "A thunderstorm is possible today, Sir.",
+    "Thunder and lightning are possible today.",
+    "Thor may visit us today, Sir. Expect thunder.",
+    "There may be a thunderstorm. Better stay away from trees.",
+)
+WARN_STORM = (
+    "It will be stormy, Sir. Hold on to your hat.",
+    "Expect strong wind today, Sir.",
+    "There will be a storm. Please do not fly away.",
+    "Careful, very strong wind today.",
+    "The wind will be strong. Leave the umbrella at home.",
+)
+WARN_ICE = (
+    "Careful, the roads could be icy.",
+    "It may be slippery outside, Sir.",
+    "Watch your step, Sir. There could be ice.",
+    "There could be ice on the roads. Walk like a penguin, Sir.",
+    "The ground may be frozen. Please do not slip, Sir.",
+)
+WARN_SNOW = (
+    "There will be snow on the ground, Sir.",
+    "Expect fresh snow today. The snowman is waiting.",
+    "Enough snow for a snowball fight, Sir.",
+    "It will snow properly today, Sir.",
+    "You may need the snow shovel, Sir.",
+)
+WARN_HEAT = (
+    "It will be very hot. Please drink enough water.",
+    "A hot day, Sir. Stay in the shade.",
+    "It gets really hot today. My processor is sweating already.",
+    "Careful with the heat today, Sir.",
+    "It will be hot, Sir. Ice cream is a valid breakfast.",
+)
+WARN_SUN = (
+    "The sun will be strong. Do not forget the sunscreen.",
+    "Strong sun today, Sir. Please use sunscreen.",
+    "You will need sunscreen today, Sir.",
+    "The sun is strong today. Do not turn into a lobster.",
+    "Sunglasses and sunscreen today, Sir.",
+)
+TIP_UMBRELLA = (
+    "Take an umbrella, Sir.",
+    "An umbrella would be wise.",
+    "Do not forget your umbrella.",
+    "I recommend an umbrella, Sir.",
+    "Today is a good day for an umbrella.",
+)
+TIP_FREEZING = (
+    "Put on your warmest jacket, Sir.",
+    "Hat and gloves would be wise.",
+    "Dress like a polar explorer, Sir.",
+    "I recommend a thick jacket and a scarf.",
+    "Dress warmly, Sir. Very warmly.",
+)
+TIP_COLD = (
+    "A warm jacket would be wise.",
+    "Take a warm jacket, Sir.",
+    "I recommend a warm jacket, Sir.",
+    "Do not leave without a jacket, Sir.",
+    "Your warm jacket would like to come along.",
+)
+TIP_MILD = (
+    "A light jacket is enough.",
+    "Take a light jacket, Sir.",
+    "I recommend a light jacket, Sir.",
+    "A pullover should do, Sir.",
+    "You can leave the thick jacket at home.",
+)
+TIP_WARM = (
+    "No jacket needed today, Sir.",
+    "A T-shirt is enough today.",
+    "Perfect weather for a T-shirt, Sir.",
+    "You can leave the jacket at home.",
+    "Summer clothes today, Sir.",
+)
+NO_WEATHER = (
+    "I could not get the weather, Sir.",
+    "The weather service does not answer. Please look out of the window.",
+    "Sorry, Sir. No weather report today.",
+    "The weather is a secret today, Sir. I got no answer.",
+    "I have no forecast, Sir. Expect some weather.",
+)
 GOOD_NIGHT = (
     "Good night, Sir.",
     "Sleep well, Sir.",

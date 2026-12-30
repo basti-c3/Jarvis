@@ -36,6 +36,15 @@ def paused(monkeypatch):
     return calls
 
 
+@pytest.fixture(autouse=True)
+def reports(monkeypatch):
+    """The morning reports. It is dark outside, unless a test changes that."""
+    calls = []
+    monkeypatch.setattr(mqtt_module, "MorningReport", lambda: SimpleNamespace(say=lambda: calls.append(True)))
+    monkeypatch.setattr(mqtt_module, "is_dark", lambda: True)
+    return calls
+
+
 @pytest.fixture
 def switched(monkeypatch):
     """The last state sent to each device."""
@@ -81,6 +90,28 @@ def test_command_switches_the_right_devices(switched, spoken, played, paused, co
     assert len(paused) == (1 if expected in (NIGHT, GOODBYE) else 0)
     assert switched == expected
     assert spoken.is_one_of(answer)
+
+
+def test_good_morning_in_the_dark(monkeypatch, reports):
+    sent = []
+    monkeypatch.setattr(MqttDevice, "send_command", lambda device, command, payload: sent.append((command, payload)))
+    process_command("good morning")
+    assert ("Dimmer", "60") in sent and ("POWER", "ON") in sent
+    assert len(reports) == 1
+
+
+def test_good_morning_when_it_is_light(switched, spoken, reports, monkeypatch):
+    monkeypatch.setattr(mqtt_module, "is_dark", lambda: False)
+    process_command("good morning")
+    assert switched == {}
+    assert spoken.is_one_of(replies.GOOD_MORNING)
+    assert len(reports) == 1
+
+
+def test_only_good_morning_has_a_report(switched, reports, monkeypatch):
+    monkeypatch.setattr(mqtt_module, "is_dark", lambda: False)
+    process_command("turn on the lights")
+    assert switched == MORNING and reports == []
 
 
 def test_home_protocol(switched, spoken, played):

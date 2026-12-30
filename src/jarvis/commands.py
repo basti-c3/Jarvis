@@ -36,6 +36,8 @@ class Scene:
     music: str = None  # Link of a Spotify playlist, album or artist (Share > Copy link), played in random order
     music_volume: int = None  # In percent. Without it the volume stays as it is
     stops_music: bool = False
+    only_if_dark: bool = False  # Switches nothing while it is light outside
+    morning_report: bool = False  # Tells the time and the weather, see core/morning_report.py
 
 
 @dataclass(frozen=True)
@@ -104,7 +106,8 @@ SCENES = [
           on=BULBS, brightness=20, warmth=450,
           answer=replies.CHILL),
     Scene(say=("good morning", "goodmorning"),
-          on=BULBS, off=("fairy lights", "lamp"),
+          on=BULBS, off=("fairy lights", "lamp"), brightness=60, only_if_dark=True,
+          morning_report=True,
           answer=replies.GOOD_MORNING),
     Scene(say=("good night", "goodnight"),
           off=OFF_AT_NIGHT, stops_music=True,

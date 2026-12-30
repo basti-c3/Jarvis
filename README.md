@@ -28,7 +28,7 @@ Start with "Jarvis". Go on without a pause, or wait for his reply first.
 
 | Say | What happens |
 |---|---|
-| "good morning" | The bulbs go on, the fairy lights and the lamp off |
+| "good morning" | Jarvis tells the time, the weather of the day, and warnings or tips if they matter. If it is dark outside, the bulbs go on at 60 percent |
 | "make it cozy" | Only the fairy lights and the lamp are on, with quiet piano music |
 | "make it chill" | The bulbs give a dark, warm light |
 | "home protocol" | The bulbs go on and your personal daylist from Spotify plays |
@@ -76,6 +76,7 @@ All of them are in the file `.env`, which never belongs into git.
 | `JARVIS_VOLUME` | Volume of his voice in percent |
 | `MUSIC_VOLUME` | Volume of the music after a start in percent, 20 if not set |
 | `MUSIC_VOLUME_LISTENING` | Volume of the music while Jarvis listens, in percent of the normal volume, 40 if not set |
+| `HOME_LATITUDE`, `HOME_LONGITUDE` | Where you live, for the weather and the sunrise. The center of your town is exact enough |
 | `MQTT_BROKER`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD` | The MQTT broker of the lights |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | Your app from the [Spotify dashboard](https://developer.spotify.com/dashboard), with the redirect URI `http://127.0.0.1:3000/callback` |
 | `SPOTIFY_REFRESH_TOKEN` | Filled in by `spotify_login.bat` |
