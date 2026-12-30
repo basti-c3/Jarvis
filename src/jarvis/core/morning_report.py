@@ -2,7 +2,6 @@
 The report after "good morning" or "report": time, temperature, rain, and warnings or tips if they matter.
 The sentences are in jarvis/replies.py. The forecast is from https://open-meteo.com, which is free and needs no account.
 """
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -10,6 +9,7 @@ import requests
 
 from jarvis import replies
 from jarvis.core.daylight import get_home
+from jarvis.core.report import Report
 from jarvis.Jarvis import jarvis
 from shared.utils import Warn
 
@@ -160,17 +160,13 @@ def get_greeting(hour):
     return replies.GOOD_AFTERNOON if 12 <= hour < 18 else replies.GOOD_EVENING
 
 
-class MorningReport:
-    def __init__(self):
-        """Already asks for the weather, while Jarvis still says good morning."""
-        pool = ThreadPoolExecutor(max_workers=1)
-        self._weather = pool.submit(get_weather)
-        pool.shutdown(wait=False)
+class MorningReport(Report):
+    look_up = staticmethod(get_weather)
 
     def say(self):
         jarvis.say(replies.TIME, time=say_time(datetime.now()))
         try:
-            sentences = list(create_sentences(self._weather.result()))
+            sentences = list(create_sentences(self._result.result()))
         except Exception as error:  # Anything can be wrong with an answer from the internet
             Warn(f"Could not get the weather: {error}")
             jarvis.say(replies.NO_WEATHER)

@@ -1,5 +1,6 @@
 import random
 
+from jarvis.core.music_volume import music_volume
 from jarvis.exceptions import TtsServiceError
 from jarvis.utils import send_tts_service
 from shared.utils import Warn
@@ -27,14 +28,15 @@ class Jarvis:
 
     def say(self, text, **values):
         """
-        Speak the text. Never raises for a failing speech service, as a command must not fail because of it.
+        Speak the text, with quiet music. Never raises for a failing speech service, as a command must not fail because of it.
         :param text: A text, or several variants (see jarvis/replies.py) of which one is chosen
         :param values: For the {braces} in the variants
         """
         if not isinstance(text, str):
             text = self._choose(text).format(**values)
         try:
-            send_tts_service(text)
+            with music_volume.quiet():
+                send_tts_service(text)
         except TtsServiceError as error:
             Warn(error)
 

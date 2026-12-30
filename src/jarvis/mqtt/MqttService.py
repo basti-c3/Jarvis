@@ -7,6 +7,7 @@ from jarvis.commands import BULBS, DEVICES, LIGHT_CHANGES, LIGHT_EFFECTS, LIGHTS
 from jarvis.core.daylight import is_dark
 from jarvis.core.morning_report import MorningReport, get_greeting
 from jarvis.core.music_volume import music_volume
+from jarvis.core.news_report import NewsReport
 from jarvis.Jarvis import jarvis
 from jarvis.mqtt.MqttBulb import MqttBulb
 from jarvis.mqtt.MqttDevice import MqttDevice
@@ -46,6 +47,9 @@ def get_percent(command_str):
     return number
 
 
+REPORTS = {"weather": MorningReport, "news": NewsReport}
+
+
 class MqttService:
     """Switches the devices and scenes of jarvis/commands.py."""
 
@@ -83,7 +87,7 @@ class MqttService:
         return None
 
     def _run_scene(self, scene):
-        report = MorningReport() if scene.morning_report else None
+        report = REPORTS[scene.report]() if scene.report else None
         answer = scene.answer or get_greeting(datetime.now().hour)
         if scene.stops_music:  # At the same time, as finding the player can take a while
             threading.Thread(target=spotify_service.pause_silently, daemon=True).start()

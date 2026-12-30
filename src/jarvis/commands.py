@@ -37,7 +37,7 @@ class Scene:
     music_volume: int = None  # In percent. Without it the volume stays as it is
     stops_music: bool = False
     only_if_dark: bool = False  # Switches nothing while it is light outside
-    morning_report: bool = False  # Tells the time and the weather, see core/morning_report.py
+    report: str = None  # "weather" (with the time, see core/morning_report.py) or "news" (core/news_report.py)
 
 
 @dataclass(frozen=True)
@@ -102,15 +102,18 @@ SCENES = [
           on=BULBS, off=("fairy lights", "lamp"),
           music="https://open.spotify.com/playlist/37i9dQZF1EP6YuccBxUcC1",  # daylist, the same link for every account
           answer=replies.HOME_PROTOCOL),
+    Scene(say=("news",),
+          report="news",
+          answer=replies.NEWS),
     Scene(say=("report",),  # The same as in the morning, but without the lights
-          morning_report=True,
+          report="weather",
           answer=None),
     Scene(say=("chill", "relax"),
           on=BULBS, brightness=20, warmth=450,
           answer=replies.CHILL),
     Scene(say=("good morning", "goodmorning"),
           on=BULBS, off=("fairy lights", "lamp"), brightness=60, only_if_dark=True,
-          morning_report=True,
+          report="weather",
           answer=replies.GOOD_MORNING),
     Scene(say=("good night", "goodnight"),
           off=OFF_AT_NIGHT, stops_music=True,

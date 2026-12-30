@@ -4,8 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
+import jarvis.Jarvis as jarvis_module
 import jarvis.core.music_volume as module
 from jarvis.core.music_volume import MusicVolume
+from jarvis.exceptions import TtsServiceError
 
 
 @pytest.fixture
@@ -123,3 +125,48 @@ def test_nothing_happens_without_the_player(player, monkeypatch, tmp_path):
     monkeypatch.setattr(module, "SOLOIST_PATH", str(tmp_path / "missing"))
     use("turn_down", "turn_up")
     assert player.changes == []
+
+
+@pytest.fixture
+def heard(player, monkeypatch):
+    """What Jarvis says and the volume of the music at that time."""
+    texts = []
+    music = MusicVolume()
+
+    def speak(text):
+        music._worker.submit(lambda: None).result()
+        texts.append((text, player.volume))
+
+    monkeypatch.setattr(jarvis_module, "music_volume", music)
+    monkeypatch.setattr(jarvis_module, "send_tts_service", speak)
+    return SimpleNamespace(texts=texts, music=music, wait=lambda: music._worker.submit(lambda: None).result())
+
+
+def test_music_is_quiet_while_he_speaks(player, heard):
+    jarvis_module.jarvis.say("Without a command.")
+    heard.wait()
+    assert heard.texts == [("Without a command.", 16)] and player.volume == 40
+
+
+def test_music_that_starts_during_a_command_is_quiet_until_its_end(player, heard):
+    player.status = "paused"
+    heard.music.turn_down()  # He listens
+    heard.wait()
+    player.status = "playing"
+    jarvis_module.jarvis.say("Playing your song.")
+    jarvis_module.jarvis.say("Another sentence.")
+    heard.wait()
+    assert heard.texts == [("Playing your song.", 16), ("Another sentence.", 16)] and player.volume == 16
+    heard.music.turn_up()
+    heard.wait()
+    assert player.changes == [16, 40]
+
+
+def test_music_gets_its_volume_back_if_he_cannot_speak(player, heard, monkeypatch):
+    def fail(text):
+        raise TtsServiceError("no answer")
+
+    monkeypatch.setattr(jarvis_module, "send_tts_service", fail)
+    jarvis_module.jarvis.say("Nobody hears this.")
+    heard.wait()
+    assert player.changes == [16, 40]

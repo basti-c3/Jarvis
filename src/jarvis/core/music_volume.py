@@ -1,11 +1,12 @@
 """
-Volume of the Spotify player on this machine (pi/setup_spotify.sh). The music is turned down while Jarvis listens and
-answers, and can be changed with a command. The volume of Jarvis himself is JARVIS_VOLUME in the .env file.
+Volume of the Spotify player on this machine (pi/setup_spotify.sh). The music is turned down while Jarvis listens or
+speaks, and can be changed with a command. The volume of Jarvis himself is JARVIS_VOLUME in the .env file.
 """
 import json
 import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 from dotenv import dotenv_values
 
@@ -49,8 +50,18 @@ class MusicVolume:
         self._worker = ThreadPoolExecutor(max_workers=1)
         self._normal_volume = None  # Only set while the music is turned down
         self._quiet_volume = None
+        self._reasons = 0  # How many times it was turned down and not up again. He also speaks during a command
+
+    @contextmanager
+    def quiet(self):
+        self.turn_down()
+        try:
+            yield
+        finally:
+            self.turn_up()
 
     def turn_down(self):
+        """Has to be followed by turn_up(). Can be repeated, for music that started in the meantime."""
         self._run(self._turn_down)
 
     def turn_up(self):
@@ -91,6 +102,7 @@ class MusicVolume:
         return new_volume
 
     def _turn_down(self):
+        self._reasons += 1
         if self._normal_volume is not None:
             return
         state = json.loads(_soloist("now", "--json"))
@@ -102,6 +114,9 @@ class MusicVolume:
         self._normal_volume = volume
 
     def _turn_up(self):
+        self._reasons = max(0, self._reasons - 1)
+        if self._reasons:
+            return
         if self._normal_volume is None:
             return
         volume, self._normal_volume = self._normal_volume, None

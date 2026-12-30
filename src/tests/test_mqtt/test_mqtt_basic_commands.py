@@ -38,9 +38,10 @@ def paused(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def reports(monkeypatch):
-    """The morning reports. It is dark outside, unless a test changes that."""
+    """The reports that were given. It is dark outside, unless a test changes that."""
     calls = []
-    monkeypatch.setattr(mqtt_module, "MorningReport", lambda: SimpleNamespace(say=lambda: calls.append(True)))
+    for name in mqtt_module.REPORTS:
+        monkeypatch.setitem(mqtt_module.REPORTS, name, lambda name=name: SimpleNamespace(say=lambda: calls.append(name)))
     monkeypatch.setattr(mqtt_module, "is_dark", lambda: True)
     return calls
 
@@ -97,7 +98,7 @@ def test_good_morning_in_the_dark(monkeypatch, reports):
     monkeypatch.setattr(MqttDevice, "send_command", lambda device, command, payload: sent.append((command, payload)))
     process_command("good morning")
     assert ("Dimmer", "60") in sent and ("POWER", "ON") in sent
-    assert len(reports) == 1
+    assert reports == ["weather"]
 
 
 def test_good_morning_when_it_is_light(switched, spoken, reports, monkeypatch):
@@ -105,7 +106,7 @@ def test_good_morning_when_it_is_light(switched, spoken, reports, monkeypatch):
     process_command("good morning")
     assert switched == {}
     assert spoken.is_one_of(replies.GOOD_MORNING)
-    assert len(reports) == 1
+    assert reports == ["weather"]
 
 
 @pytest.mark.parametrize("command", ["report", "give me a report", "morning report", "good morning report please"])
@@ -113,7 +114,15 @@ def test_report_without_lights(switched, spoken, reports, command):
     process_command(command)
     assert switched == {}  # Although it is dark
     assert len(spoken) == 1 and "good" in spoken[0].lower()
-    assert len(reports) == 1
+    assert reports == ["weather"]
+
+
+@pytest.mark.parametrize("command", ["news report", "give me the news"])
+def test_news_report(switched, spoken, reports, command):
+    process_command(command)
+    assert switched == {}
+    assert spoken.is_one_of(replies.NEWS)
+    assert reports == ["news"]
 
 
 def test_other_scenes_have_no_report(switched, reports, monkeypatch):
@@ -266,6 +275,7 @@ def test_list_has_no_mistakes():
         assert scene.music is None or scene.music.startswith("https://open.spotify.com/"), scene.say
         assert scene.music_volume is None or 0 <= scene.music_volume <= 100, scene.say
         assert 1 <= scene.brightness <= 100 and 153 <= scene.warmth <= 500, scene.say
+    assert all(scene.report in (None, *mqtt_module.REPORTS) for scene in SCENES)
     assert all(change.answer and change.send for change in LIGHT_CHANGES)
     assert set(BULBS) <= set(LIGHTS)
     assert len({device.topic for device in DEVICES.values()}) == len(DEVICES)

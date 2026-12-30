@@ -318,6 +318,27 @@ NO_WEATHER = (
     "The weather is a secret today, Sir. I got no answer.",
     "I have no forecast, Sir. Expect some weather.",
 )
+NEWS = (
+    "Here is the news, Sir.",
+    "This is what happened, Sir.",
+    "The headlines since yesterday, Sir.",
+    "The world was busy, Sir.",
+    "Of course, Sir. The news.",
+)
+NEWS_GERMANY = (  # After the news of the world
+    "And in Germany.",
+    "From Germany.",
+    "And closer to home.",
+    "Now the news from Germany.",
+    "And here in Germany.",
+)
+NO_NEWS = (
+    "I could not get the news, Sir.",
+    "The newspaper did not arrive, Sir.",
+    "Sorry, Sir. I have no news today.",
+    "No answer from the news service, Sir.",
+    "I have no news, Sir. Let us hope that is good news.",
+)
 GOOD_NIGHT = (
     "Good night, Sir.",
     "Sleep well, Sir.",
