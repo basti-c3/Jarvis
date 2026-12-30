@@ -1,13 +1,16 @@
 """
-The report after "good morning" or "report": time, temperature, rain, and warnings or tips if they matter.
+The report after "good morning" or "report": time, temperature, rain, warnings or tips if they matter, and
+your appointments (appointments.py).
 The sentences are in jarvis/replies.py. The forecast is from https://open-meteo.com, which is free and needs no account.
 """
+import os
 from dataclasses import dataclass
 from datetime import datetime
 
 import requests
 
 from jarvis import replies
+from jarvis.core.appointments import Appointments
 from jarvis.core.daylight import get_home
 from jarvis.core.report import Report
 from jarvis.Jarvis import jarvis
@@ -164,8 +167,17 @@ def get_greeting(hour):
 class MorningReport(Report):
     look_up = staticmethod(get_weather)
 
+    def __init__(self):
+        super().__init__()
+        self._appointments = Appointments() if os.getenv("CALENDAR_URL") else None
+
     def say(self):
         jarvis.say(replies.TIME, slower=SLOWER, time=say_time(datetime.now()))
+        self._say_weather()
+        if self._appointments:
+            self._appointments.say(slower=SLOWER)
+
+    def _say_weather(self):
         try:
             sentences = list(create_sentences(self._result.result()))
         except Exception as error:  # Anything can be wrong with an answer from the internet

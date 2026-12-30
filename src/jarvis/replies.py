@@ -318,6 +318,35 @@ NO_WEATHER = (
     "The weather is a secret today, Sir. I got no answer.",
     "I have no forecast, Sir. Expect some weather.",
 )
+# The appointments are read in German, so what is said about them is German too
+FIRST_APPOINTMENT = (  # The voice says short titles much better within a sentence
+    "[de]Heute steht an: {title}[/de]",
+    "[de]Im Kalender steht heute: {title}[/de]",
+    "[de]Ihr Kalender sagt: {title}[/de]",
+    "[de]Für heute ist eingetragen: {title}[/de]",
+    "[de]Denken Sie heute an: {title}[/de]",
+)
+NEXT_APPOINTMENT = (
+    "[de]Außerdem: {title}[/de]",
+    "[de]Dann noch: {title}[/de]",
+    "[de]Und auch: {title}[/de]",
+    "[de]Dazu kommt: {title}[/de]",
+    "[de]Weiter geht es mit: {title}[/de]",
+)
+NO_APPOINTMENTS = (  # "Sir" is English
+    "[de]Heute steht nichts im Kalender[/de], Sir.",
+    "[de]Keine Termine heute[/de], Sir.",
+    "[de]Ihr Kalender ist heute leer[/de], Sir.",
+    "[de]Heute haben Sie frei. Zumindest laut Kalender[/de], Sir.",
+    "[de]Für heute ist nichts eingetragen[/de], Sir.",
+)
+NO_CALENDAR = (
+    "[de]Ich komme gerade nicht an Ihren Kalender[/de], Sir.",
+    "[de]Ihr Kalender antwortet nicht[/de], Sir.",
+    "[de]Die Termine konnte ich leider nicht abrufen[/de], Sir.",
+    "[de]Den Kalender kann ich gerade nicht lesen[/de], Sir.",
+    "[de]Zu Ihren Terminen kann ich gerade nichts sagen[/de], Sir.",
+)
 NEWS = (
     "Here is the news, Sir.",
     "This is what happened, Sir.",

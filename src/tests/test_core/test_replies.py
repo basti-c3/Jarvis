@@ -7,7 +7,8 @@ from jarvis.Jarvis import jarvis
 
 ALL = {name: value for name, value in vars(replies).items() if name.isupper()}
 VALUES = {"percent": 30, "color": "Red", "name": "Hello by Adele", "time": "7 40", "now": "3 degrees",
-          "highest": "8", "feels": "1 degree", "what": "rain", "chance": 70, "when": "mostly around 4"}
+          "highest": "8", "feels": "1 degree", "what": "rain", "chance": 70, "when": "mostly around 4",
+          "title": "Zahnarzt."}
 
 
 @pytest.mark.parametrize("name", ALL)

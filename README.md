@@ -83,6 +83,7 @@ All of them are in the file `.env`, which never belongs into git.
 | `MUSIC_VOLUME_LISTENING` | Volume of the music while Jarvis listens or speaks, in percent of the normal volume, 40 if not set |
 | `HOME_LATITUDE`, `HOME_LONGITUDE` | Where you live, for the weather and the sunrise. The center of your town is exact enough |
 | `PHONE_NAME` | Optional, the name of your phone in the router. If you turn on the lights by clapping while it is not in the wifi, he asks whether you are there, and turns them off again without a "yes" |
+| `CALENDAR_URL` | Optional, for your appointments in the report: the secret iCal address of your Google calendar (calendar.google.com > Settings > your calendar > Integrate calendar). Whoever has it can read your calendar |
 | `MQTT_BROKER`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD` | The MQTT broker of the lights |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | Your app from the [Spotify dashboard](https://developer.spotify.com/dashboard), with the redirect URI `http://127.0.0.1:3000/callback` |
 | `SPOTIFY_REFRESH_TOKEN` | Filled in by `spotify_login.bat` |
