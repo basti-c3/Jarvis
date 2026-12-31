@@ -111,8 +111,11 @@ def to_tokens(model, text):
 def split_recordings(folder):
     """The names and texts to train with, and those that are held out."""
     entries = [line.split("||") for line in (folder / "metadata.csv").read_text(encoding="utf-8").splitlines()]
-    held_out = random.Random(1).sample(entries, HELD_OUT)
-    return [entry for entry in entries if entry not in held_out], held_out
+    names_file = folder / "held_out.txt"  # Stays the same when recordings are added
+    if not names_file.exists():
+        names_file.write_text("\n".join(name for name, _ in random.Random(1).sample(entries, HELD_OUT)), encoding="utf-8")
+    held_out = set(names_file.read_text(encoding="utf-8").split())
+    return [entry for entry in entries if entry[0] not in held_out], [entry for entry in entries if entry[0] in held_out]
 
 
 def load_recordings(model, folder, entries):
@@ -169,6 +172,8 @@ def main():
     parser.add_argument("--batch", type=int, default=16, help="Smaller if the graphics memory is full")
     parser.add_argument("--batch-seconds", type=float, default=56, help="Longest total length of a batch")
     parser.add_argument("--minutes", type=float, default=60, help="How long to train in this run")
+    parser.add_argument("--steps", type=int, nargs=2, metavar=("FIRST", "LAST"),
+                        help="Instead of --minutes. The same command continues after a stop")
     parser.add_argument("--only-sound", action="store_true", help="Do not change the way of speaking any more")
     parser.add_argument("--save-every", type=int, default=1000, help="Steps between two checkpoints")
     args = parser.parse_args()
@@ -207,13 +212,21 @@ def main():
             torch.save({"model": model.state_dict(), "step": step}, args.out / f"model_{step:06d}.pth")
         save_samples(model, args.out, step)
 
+    def get_progress():
+        if args.steps:
+            return (step - args.steps[0]) / (args.steps[1] - args.steps[0])
+        return (time.time() - start) / (args.minutes * 60)
+
+    if args.steps and step >= args.steps[1]:
+        print(f"DONE: already at step {step}")
+        return
     start, first_step, report_start, report_step = time.time(), step, time.time(), step
     for batch in create_batches(recordings, args.batch, args.batch_seconds):
         batch = {key: value.cuda(non_blocking=True) if value is not None else None for key, value in batch.items()}
         with torch.no_grad():
             batch = model.format_batch_on_device(batch)
         losses = {}
-        rate = LEARNING_RATE * learning_rate(step, (time.time() - start) / (args.minutes * 60))
+        rate = LEARNING_RATE * learning_rate(step, get_progress())
         for index, optimizer in enumerate(optimizers):
             optimizer.zero_grad(set_to_none=True)
             for group in optimizer.param_groups:
@@ -237,7 +250,7 @@ def main():
             report_start, report_step = now, step
         if step % args.save_every == 0:
             save()
-        if time.time() - start > args.minutes * 60:
+        if get_progress() >= 1:
             break
     save()
     print(f"DONE: {step - first_step} steps in {(time.time() - start) / 60:.1f} minutes, now at step {step}")

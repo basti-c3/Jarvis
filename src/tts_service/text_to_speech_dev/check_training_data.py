@@ -14,7 +14,8 @@ import torch
 import whisper
 from whisper.normalizers import BasicTextNormalizer, EnglishTextNormalizer
 
-from tts_service.text_to_speech_dev.generate_training_data import MAX_EXTRA_LETTERS, TRAINING_DATA, keep_awake
+from tts_service.text_to_speech_dev.generate_training_data import (MAX_EXTRA_LETTERS, TRAINING_DATA, keep_awake,
+                                                                   letters_only)
 from tts_service.phonemes import split_languages
 
 MIN_MATCH = 0.97
@@ -35,7 +36,7 @@ class StrictChecker:
         self.normalize = {"en": EnglishTextNormalizer(), "de": BasicTextNormalizer()}
 
     def compare(self, text, heard, language):
-        expected, got = (self.normalize[language](t).replace(" ", "").replace("ß", "ss") for t in (text, heard))
+        expected, got = (letters_only(t, language, self.normalize) for t in (text, heard))
         matcher = difflib.SequenceMatcher(None, expected, got, autojunk=False)
         if not got:
             return 0, True

@@ -13,6 +13,11 @@ All commands from the `src` folder, each can be stopped and continued:
 
 After about 5,000 steps, the way of speaking gets no better, only the sound does. Then add `--only-sound` to step 3.
 
+For clearer German, add `--german` to step 1 (`everyday_german.py`: appointments, names, places), with more minutes than
+before. Then repeat step 2, and step 3 first without and then with `--only-sound`. With `--steps FIRST LAST` instead of
+`--minutes`, the same command continues correctly after a stop. The current voice had 450 minutes of speech, about half of
+it German, and 60,000 steps.
+
 For another voice, change the recordings in `target_voice.py`, use a new folder in step 1 (`--out`) and give the new
 folders to the other steps (`--data`, `--out` and `--model`).
 

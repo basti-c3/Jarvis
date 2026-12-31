@@ -19,21 +19,25 @@ import numpy as np
 import soundfile
 import torch
 import whisper
+from num2words import num2words
 from scipy.signal import resample_poly
 from whisper.normalizers import BasicTextNormalizer, EnglishTextNormalizer
 
 from shared.paths import BASE_DIR
 from tts_service.phonemes import split_languages
+from tts_service.text_to_speech_dev.everyday_german import create_everyday_german
 from tts_service.text_to_speech_dev.target_voice import TargetVoice
 
 XTTS_MODEL = "tts_models/multilingual/multi-dataset/xtts_v2"
 TRAINING_DATA = BASE_DIR / "data" / "voice_training_e"
 SENTENCES_FILE = Path(__file__).with_name("training_sentences.txt")
 GERMAN_SENTENCES_FILE = Path(__file__).with_name("training_sentences_german.txt")
+EVERYDAY_GERMAN_FILE = Path(__file__).with_name("training_sentences_everyday_german.txt")
 MORE_SENTENCES = BASE_DIR / "data" / "voice_training_texts"  # en.txt and de.txt, for example from old books
 GERMAN_SHARE = 0.2  # Of the sentences. They teach the German sounds, which Jarvis needs for song titles
 XTTS_RATE, TRAINING_RATE, WHISPER_RATE = 24000, 22050, 16000
 MAX_TRIES = 2  # Each with several recordings
+WRITTEN_GERMAN_SHARE = 0.2  # With --german, the others are put together from everyday words
 TEMPLATE_SHARE = 0.3  # The other sentences are written ones
 PAIR_SHARE = 0.25  # Of the written ones. Two sentences in one recording teach the pause between them
 MAX_PAIR_LETTERS = 160
@@ -126,6 +130,23 @@ def create_sentences(rng):
         yield sentence
 
 
+def create_german_sentences(rng, done):
+    """Everyday German, mixed with the written sentences that were not used yet."""
+    used = " ".join(done)
+    written = [text for text in read_sentences(EVERYDAY_GERMAN_FILE, MORE_SENTENCES / "de.txt") if text not in used]
+    rng.shuffle(written)
+    seen, failures = set(), 0
+    for sentence in create_everyday_german(rng):
+        if written and rng.random() < WRITTEN_GERMAN_SHARE:
+            sentence = f"[de]{take_written(written, rng)}[/de]"
+        failures = failures + 1 if sentence in seen else 0
+        if failures >= 1000:
+            return
+        if not failures:
+            seen.add(sentence)
+            yield sentence
+
+
 def keep_awake():
     """Standby makes everything run at less than half the speed. Windows goes back to normal when this program ends."""
     if platform.system() == "Windows":
@@ -143,6 +164,14 @@ def load_xtts():
     return TTS(model_name=XTTS_MODEL).to("cuda")
 
 
+def letters_only(text, language, normalize):
+    """For comparing. Without spaces, as "fire brigade" and "firebrigade" sound the same, and with German numbers as words."""
+    if language == "de":
+        text = re.sub(r"\d+", lambda number: num2words(int(number[0]), lang="de"), text)
+    text = normalize[language](text).replace(" ", "")
+    return text.replace("ß", "ss").replace("einhundert", "hundert") if language == "de" else text
+
+
 class Checker:
     def __init__(self):
         self.model = whisper.load_model("base", device="cpu")  # The graphics card is busy with XTTS
@@ -153,8 +182,7 @@ class Checker:
         letters_per_second = len(text) / (len(audio) / XTTS_RATE)
         heard = self.model.transcribe(resample_poly(audio, WHISPER_RATE, XTTS_RATE).astype(np.float32), language=language,
                                       fp16=False, condition_on_previous_text=False)["text"].strip()
-        # Without spaces, as "fire brigade" and "firebrigade" sound the same
-        expected, got = (self.normalize[language](t).replace(" ", "") for t in (text, heard))
+        expected, got = (letters_only(t, language, self.normalize) for t in (text, heard))
         matcher = difflib.SequenceMatcher(None, expected, got, autojunk=False)
         match = matcher.ratio()
         if match < MIN_MATCH:
@@ -196,6 +224,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--minutes", type=float, default=10, help="How much speech to have in the end")
     parser.add_argument("--out", type=Path, default=TRAINING_DATA, help="For another voice, use another folder")
+    parser.add_argument("--german", action="store_true", help="Add only everyday German, for example appointments")
     args = parser.parse_args()
     wavs = args.out / "wavs"
     wavs.mkdir(parents=True, exist_ok=True)
@@ -220,7 +249,8 @@ def main():
         log = csv.writer(log_file)
         if log_file.tell() == 0:
             log.writerow(["name", "try", "seconds", "match", "rejected", "text", "heard"])
-        for text in create_sentences(random.Random(1)):
+        rng = random.Random(1)
+        for text in create_german_sentences(rng, done) if args.german else create_sentences(rng):
             if seconds >= args.minutes * 60:
                 break
             if text in done:
