@@ -20,6 +20,7 @@ import pytest
 import requests
 
 import jarvis.Jarvis
+import jarvis.core.clap_samples
 import jarvis.spotify.SpotifyApiCommunicationService as spotify_api_module
 from tts_service.utils import SLOWER
 
@@ -45,6 +46,13 @@ def spoken(monkeypatch):
     texts = Spoken()
     monkeypatch.setattr(jarvis.Jarvis, "send_tts_service", texts.add)
     return texts
+
+
+@pytest.fixture(autouse=True)
+def clap_folder(monkeypatch, tmp_path):
+    """No test saves anything in the real folder."""
+    monkeypatch.setattr(jarvis.core.clap_samples, "FOLDER", tmp_path / "clap_samples")
+    return tmp_path / "clap_samples"
 
 
 @pytest.fixture(autouse=True)

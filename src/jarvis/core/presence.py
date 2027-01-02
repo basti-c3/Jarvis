@@ -12,6 +12,7 @@ import time
 
 import shared.stt_config as config
 from jarvis import replies
+from jarvis.core.clap_samples import clap_samples
 from jarvis.Jarvis import jarvis
 from jarvis.mqtt.MqttService import mqtt_service
 from shared.utils import Warn
@@ -87,6 +88,7 @@ class Presence:
             self._last_yes = time.monotonic()
             jarvis.say(replies.YOU_ARE_THERE)
         else:
+            clap_samples.nobody_there()
             mqtt_service.turn_off_lights(replies.NOBODY_THERE)
 
 

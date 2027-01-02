@@ -3,8 +3,9 @@ import threading
 
 import shared.stt_config as config
 from jarvis import replies
-from jarvis.commands import FULL_VOLUME, LIGHT_EFFECTS, LOUDER, MUSIC, QUIETER, SCENES, VOLUME_STEP
+from jarvis.commands import FULL_VOLUME, LIGHT_EFFECTS, LOUDER, MISTAKE, MUSIC, QUIETER, SCENES, VOLUME_STEP
 from jarvis.Jarvis import jarvis
+from jarvis.core.clap_samples import clap_samples
 from jarvis.core.music_volume import music_volume
 from jarvis.mqtt.MqttService import NUMBERS, get_percent, mqtt_service
 from jarvis.spotify.SpotifyCommand import SpotifyCommand
@@ -52,6 +53,11 @@ def get_music_command(command_str, switch_state):
     return spotify_command
 
 
+def is_mistake(command_str):
+    """Whether it is about claps that were missed, or another noise that was taken for claps."""
+    return 'play' not in command_str and any(re.search(rf"\b({pattern})\b", command_str) for pattern in MISTAKE)
+
+
 def get_volume_change(command_str):
     """A function that turns the current music volume into the new one, or None if the command is not about the volume."""
     def is_said(patterns):
@@ -90,7 +96,7 @@ def get_end_pause(command_str):
     if words and words[-1] not in UNFINISHED_ENDINGS:
         switch_state = get_switch_state(command_str)
         music_command = get_music_command(command_str, switch_state)
-        if get_volume_change(command_str) or (music_command and isinstance(music_command.type, SpotifyCommandType)):
+        if is_mistake(command_str) or get_volume_change(command_str) or (music_command and isinstance(music_command.type, SpotifyCommandType)):
             return config.KNOWN_COMMAND_END_PAUSE_LENGTH
         if music_command:
             return config.PLAY_COMMAND_END_PAUSE_LENGTH
@@ -115,6 +121,10 @@ def process_command(command_str, is_repetition=False):
         return False  # Nothing was said, most likely a false wake word detection
     command_str = correct_pause(command_str)
     switch_state = get_switch_state(command_str)
+
+    if is_mistake(command_str):
+        clap_samples.report_mistake()
+        return False
 
     volume_change = get_volume_change(command_str)
     if volume_change:

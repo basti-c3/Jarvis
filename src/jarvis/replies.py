@@ -540,6 +540,20 @@ NOBODY_THERE = (
     "It was probably a ghost. Lights off.",
     "Then I will save some power.",
 )
+WRONG_CLAPS = (  # "Mistake", after another noise was taken for two claps
+    "My mistake, Sir. I will remember that noise.",
+    "Sorry, Sir. That was not you, then.",
+    "I see, Sir. I will learn from that.",
+    "Noted, Sir. That was no clapping.",
+    "Forgive me, Sir. It sounded like applause.",
+)
+MISSED_CLAPS = (  # "Mistake", after clapping did not work
+    "Sorry, Sir. I should have heard that.",
+    "My apologies, Sir. I will listen more carefully.",
+    "Noted, Sir. That was clapping.",
+    "I missed that one, Sir. I will learn from it.",
+    "Forgive me, Sir. I was not paying attention.",
+)
 PLAY_WHAT = (
     "I did not catch the song, Sir.",
     "Play what, exactly, Sir?",

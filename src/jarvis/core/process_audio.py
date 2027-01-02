@@ -9,6 +9,7 @@ import shared.stt_config as config
 from jarvis import replies
 from jarvis.utils import send_tts_service, stop_stt_service
 from jarvis.exceptions import QuitJarvis, SpotifyConnectionError
+from jarvis.core.clap_samples import clap_samples
 from jarvis.core.ClapDetector import ClapDetector
 from jarvis.core.CommandRecorder import CommandRecorder
 from jarvis.core.music_volume import music_volume
@@ -52,6 +53,7 @@ def _process_audio_queue(test_command=None):
         is_finished = True
         try:
             pre_roll_buffer.extend(audio_chunk)
+            clap_samples.add(audio_chunk)
             is_silent = silence.is_silent(audio_chunk, compare_to_voice=recorder is not None)
             detected_silence_time = detected_silence_time + config.BUFFER_DURATION if is_silent else 0
 
@@ -68,6 +70,7 @@ def _process_audio_queue(test_command=None):
                         is_finished = False
             elif jarvis.wake_word.process(audio_chunk) >= 0:
                 print("Wake word detected!")
+                clap_samples.remember()
                 music_volume.turn_down()
                 detected_silence_time = 0
                 # The command can already have started before the wake word was detected
@@ -84,7 +87,9 @@ def _process_audio_queue(test_command=None):
                 is_finished = False
             elif claps.process(audio_chunk):
                 print("Heard two claps!")
-                if mqtt_service.toggle_lights():
+                are_lights_on = mqtt_service.toggle_lights()
+                clap_samples.heard_claps(are_lights_on)
+                if are_lights_on:
                     presence.check()  # It could have been any other noise. A command only comes from a person
             else:
                 is_finished = detected_silence_time >= config.RESET_AUDIO_BUFFER_AFTER

@@ -33,6 +33,7 @@ asks once and listens again, so just repeat it without "Jarvis".
 |---|---|
 | "good morning" | Jarvis tells the time, the weather of the day, and warnings or tips if they matter. If it is dark outside, the bulbs go on at 60 percent |
 | "report" | The same report at any time, without the lights |
+| "mistake" | After another noise switched the lights, or if clapping did not work. Switches them, and saves the sound in `data/clap_samples` to train the clap detection |
 | "calendar", "read me my calendar" | The appointments of today, if `CALENDAR_URL` is set |
 | "news report" | The headlines since yesterday, from the world (BBC) and Germany (Deutsche Welle) |
 | "make it cozy" | Only the fairy lights and the lamp are on, with quiet piano music |
